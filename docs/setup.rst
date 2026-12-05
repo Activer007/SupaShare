@@ -345,9 +345,51 @@ This disables all of SupaShare's internal authentication except for API calls. T
 - ``/e2eSetup``
 - ``/filerequests``
 - ``/logs``
+- ``/notifications``
 - ``/uploadChunk``
 - ``/uploadStatus``
 - ``/users``
+
+.. _setup_email:
+
+Email notifications (optional)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Upload email notifications use an SMTP server that is configured only through
+environment variables; the web interface never shows or edits credentials. Leave
+``GOKAPI_SMTP_HOST`` unset to keep the feature unavailable.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Variable
+     - Meaning
+   * - ``GOKAPI_SMTP_HOST``
+     - SMTP server host name or IP address.
+   * - ``GOKAPI_SMTP_PORT``
+     - Defaults to 587 (``starttls``), 465 (``tls``) or 25 (``none``).
+   * - ``GOKAPI_SMTP_SECURITY``
+     - ``starttls`` (default) or ``tls``. Certificates are always verified and a
+       missing STARTTLS capability fails instead of downgrading. ``none`` is only
+       accepted together with ``GOKAPI_SMTP_ALLOW_INSECURE=true`` and without
+       credentials, for isolated capture servers.
+   * - ``GOKAPI_SMTP_USERNAME`` / ``GOKAPI_SMTP_PASSWORD_FILE``
+     - Optional SMTP account. Prefer a password file (for example a Docker secret);
+       ``GOKAPI_SMTP_PASSWORD`` is also accepted but not both.
+   * - ``GOKAPI_SMTP_FROM``
+     - One sender address, optionally with a display name.
+   * - ``GOKAPI_NOTIFY_REQUEST_HOURLY`` / ``GOKAPI_NOTIFY_INSTANCE_HOURLY``
+     - Mails started per collection and per instance each hour (10 / 100).
+
+The links in notification mails use the configured server URL, including a reverse
+proxy sub-path. After starting with SMTP configured, an administrator opens
+*Email notifications* from the account menu, verifies their own address, sends a
+test mail and then enables *Send upload notifications*. The page reports the SMTP
+status (not configured, configuration invalid naming the variable, configured but
+not yet verified, available, delivery problem). Turning the switch off stops all
+unsent notifications without affecting uploads; turning it on again only covers
+new uploads. Logs contain batch identifiers, attempt numbers and error categories
+only, never addresses, credentials, message bodies or file names.
 
 .. _setup_storage:
 

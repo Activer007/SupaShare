@@ -8,6 +8,17 @@ Overview of all changes
 -----------------------
 
 
+Unreleased
+^^^^^^^^^^
+
+* Upload email notifications for file collections (off by default): verified
+  notification addresses for all accounts, owner-only opt-in per collection,
+  batched mails without file names, administrator switches and test mail, SMTP
+  configured through ``GOKAPI_SMTP_*`` environment variables. Database schema:
+  SQLite 25, Redis 17 (additive).
+* Users can change their own password from the account menu (#120).
+
+
 v2.19.0 (2026-11-15; source update, not a published release)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

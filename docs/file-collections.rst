@@ -164,3 +164,57 @@ being displayed. If authentication or permission is lost, checking and new-file
 loading stop until the page is reopened with valid access. Newly visible
 collections establish a silent baseline rather than reporting their older files
 as new arrivals.
+
+Email notifications
+-------------------
+
+Email notifications complement the page notices when nobody has the management
+page open. They are off by default for the instance and for every collection.
+
+**Bind an address.** Open the account menu, choose *Email notifications*, enter
+one address and confirm the six-digit code sent to it. Codes expire after 15
+minutes and allow five attempts; sending is limited to once per minute and five
+times per hour per account. A new address replaces the old one only after it is
+verified. Removing the address cancels notifications that have not been handed to
+the mail server. The mail language follows the selection on that page, otherwise
+the site default.
+
+**Subscribe a collection.** In the create or edit dialog, the owner can tick
+*Email me when new files arrive*. Only the owner's own verified address is used;
+an administrator editing someone else's collection cannot subscribe for them and
+does not become a recipient. Saving the collection never depends on the
+notification setting: if the setting cannot be changed, the collection is still
+saved and a separate message explains why. API calls that omit the setting keep
+the existing subscription; the setting is only available in the web interface.
+
+**What triggers a mail.** Only files that were stored successfully for a
+subscribed collection after notifications were enabled. Reservations, chunks,
+failed or cancelled uploads, retries of the same upload, downloads, conversions
+to shares and delivery lists never trigger mails, and no history is reported.
+Files of one collection are combined: a batch closes 120 seconds after its last
+file, or at the latest 10 minutes after its first file; later files start the
+next batch. The mail states how many files that batch received, without file
+names, uploaders, tokens or download links. By default the collection name is not
+included; an administrator can enable *Show the file request name in emails*. The
+single link opens the collection management page after the usual sign-in and
+grants no access by itself.
+
+**Status.** The collection list shows *on*, *paused* (with the reason),
+*pending*, *handed to mail server* with the time, or *delivery problem*. A mail
+server accepting a message does not mean it reached the inbox. Temporary failures
+are retried after 1, 5 and 15 minutes; permanent rejections are not retried. If
+the result of a transaction is unknown (for example a timeout after the message
+was submitted, or a restart while sending), the batch is marked *delivery status
+unknown* and is not resent automatically. Unsent batches are kept for at most 24
+hours; history is kept for 7 days.
+
+**Cancellation.** Turning the subscription or the instance switch off, deleting
+the collection, removing or changing the address, deleting the owner or revoking
+the owner's collection permission cancels batches that have not been handed to the
+mail server. Natural expiry of the collection or reaching its file limit does not
+cancel notifications for files already received.
+
+**Limits.** At most 10 mails per collection and 100 per instance start per hour
+(``GOKAPI_NOTIFY_REQUEST_HOURLY`` and ``GOKAPI_NOTIFY_INSTANCE_HOURLY``). Files
+arriving while a limit is reached are combined into the next mail. Deployments
+with disabled authentication cannot use email notifications.
