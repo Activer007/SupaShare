@@ -537,9 +537,9 @@ async function saveFileRequest() {
         if (allowedDownloads !== undefined && (!Number.isInteger(allowedDownloads) || allowedDownloads < 1 || allowedDownloads > 10)) throw new Error(t('request.invalidDownloads'));
         const data = await apiURequestSave(id, name, maxFiles, maxSize, expiry, notes, allowedDownloads);
         insertOrReplaceFileRequest(data);
-        if (typeof applyRequestNotify === 'function') await applyRequestNotify(data, notifyChoice);
+        const notifyApplied = typeof applyRequestNotify === 'function' ? await applyRequestNotify(data, notifyChoice) : true;
         saveFileRequestDefaults();
-        showToast(3500,t('settings.saved'));
+        if (notifyApplied) showToast(3500,t('settings.saved'));
     });
 }
 

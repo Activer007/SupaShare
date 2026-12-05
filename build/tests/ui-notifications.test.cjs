@@ -48,7 +48,7 @@ test('owner with verified address can opt in and the change is applied only afte
     nodes.mc_notify.checked=true;
     const choice=context.readRequestNotifyChoice();
     nodes.mc_notify.disabled=true; // the save dialog disables its controls while saving
-    await context.applyRequestNotify({id:'mine',userid:7},choice);
+    assert.equal(await context.applyRequestNotify({id:'mine',userid:7},choice),true);
     const subscription=calls.find(call=>call.name==='subscription');
     assert.equal(subscription.headers.id,'mine');
     assert.equal(subscription.headers.enabled,'true');
@@ -62,7 +62,7 @@ test('unchanged checkbox, other owners and unverified users never call the subsc
     assert.equal(nodes.mc_notify.disabled,true);
     assert.equal(nodes.requestNotifySetup.hidden,false);
     assert.equal(context.readRequestNotifyChoice(),null);
-    await context.applyRequestNotify({id:'mine',userid:7},context.readRequestNotifyChoice());
+    assert.equal(await context.applyRequestNotify({id:'mine',userid:7},context.readRequestNotifyChoice()),true);
     await context.prepareRequestNotifyCheckbox('other');
     assert.equal(nodes.mc_notify.disabled,true);
     assert.equal(nodes.requestNotifyHint.textContent,'request.notifyNotOwner');
@@ -82,7 +82,7 @@ test('a failed subscription keeps the saved request and reports a translated rea
     await context.prepareRequestNotifyCheckbox('');
     assert.match(nodes.requestNotifyHint.textContent,/request\.notifyPaused/);
     nodes.mc_notify.checked=true;
-    await context.applyRequestNotify({id:'mine',userid:7},context.readRequestNotifyChoice());
+    assert.equal(await context.applyRequestNotify({id:'mine',userid:7},context.readRequestNotifyChoice()),false);
     assert.equal(toasts.length,1);
     assert.match(toasts[0],/request\.notifyFailed/);
     assert.match(toasts[0],/notify\.error\.no-verified-email/);

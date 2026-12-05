@@ -246,16 +246,21 @@ function readRequestNotifyChoice() {
 }
 
 // Applies a changed checkbox after the request was saved. Failures never undo
-// the saved request; they are reported separately.
+// the saved request; they are reported separately. The result tells the caller
+// whether a plain "saved" toast may follow: it must not cover the failure
+// message, which already states that the request itself was saved.
 async function applyRequestNotify(savedRequest, choice) {
-    if (!choice || !choice.changed || !savedRequest || savedRequest.userid !== currentUserId) return;
+    if (!choice || !choice.changed || !savedRequest || savedRequest.userid !== currentUserId) return true;
     const wanted = choice.wanted;
     try {
         await notifyApi('subscription', {'id': savedRequest.id, 'enabled': String(wanted)});
     } catch (error) {
         showToast(8000, t('request.notifyFailed', {reason: error.message}));
+        await refreshRequestNotifyStatuses([savedRequest.id]);
+        return false;
     }
     await refreshRequestNotifyStatuses([savedRequest.id]);
+    return true;
 }
 
 function requestNotifyLabel(status) {

@@ -174,6 +174,6 @@ func fileExists(filename string) bool {
 // Auto-generated content below, do not modify
 // Version codes can be changed in updateVersionNumbers.go
 
-const jsAdminVersion = "4a7c99289b"
-const jsE2EVersion = "4a7c99289b"
-const cssMainVersion = "4a7c99289b"
+const jsAdminVersion = "5d2b124aaf"
+const jsE2EVersion = "5d2b124aaf"
+const cssMainVersion = "5d2b124aaf"
