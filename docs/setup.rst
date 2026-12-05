@@ -38,12 +38,12 @@ Native Deployment
 Stable version
 """"""""""""""
 
-Version 2.16.0 provides Linux server binaries on the `releases page
+Version 2.19.0 provides Linux server binaries on the `releases page
 <https://github.com/Activer007/SupaShare/releases>`_. Download the executable
 matching the host architecture and ``SHA256SUMS`` into a new writable directory:
 
-* **Linux x86-64:** ``supashare-2.16.0-linux-amd64``
-* **Linux ARM64:** ``supashare-2.16.0-linux-arm64``
+* **Linux x86-64:** ``supashare-2.19.0-linux-amd64``
+* **Linux ARM64:** ``supashare-2.19.0-linux-arm64``
 
 Verify the selected file before running it (the manifest also lists the other
 architecture; ``--ignore-missing`` checks files present in this directory):
@@ -51,9 +51,9 @@ architecture; ``--ignore-missing`` checks files present in this directory):
 .. code-block:: bash
 
    sha256sum --check --ignore-missing SHA256SUMS
-   chmod +x supashare-2.16.0-linux-amd64
-   ./supashare-2.16.0-linux-amd64 --version
-   ./supashare-2.16.0-linux-amd64
+   chmod +x supashare-2.19.0-linux-amd64
+   ./supashare-2.19.0-linux-amd64 --version
+   ./supashare-2.19.0-linux-amd64
 
 Substitute ``arm64`` for an ARM64 host. The checksum command must report ``OK``
 for the binary you downloaded. Keep configuration and data in this working
