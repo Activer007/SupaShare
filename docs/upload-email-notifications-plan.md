@@ -20,20 +20,24 @@
 
 ## 2. 关键设计决定
 
-### 2.1 数据与存储（不改动现有 User / FileRequest 结构）
+### 2.1 数据与存储（单一有界状态文档，不改动现有 User / FileRequest 结构）
 
-为避免影响 Redis `HMSET/ScanStruct` 与 SQLite 列清单等大量既有路径，通知数据全部放在**独立的表 / key**，以用户 ID、收集链接 ID、文件 ID 关联：
+沿用项目上传配额账本的成熟模式（单行 `UploadQuota` / 单 key 编码文档 + 纯函数变更 + 后端原子持久化），通知相关数据集中在一个**有界的通知状态文档** `notifystate.State` 中，以用户 ID、收集链接 ID、文件 ID 关联，不触碰 Redis `HMSET/ScanStruct` 与 SQLite 列清单等既有路径：
 
-| 实体 | SQLite 表 | Redis key | 说明 |
-|---|---|---|---|
-| 实例设置 | `NotificationSettings`（单行） | `notify:settings` | 全局开关、显示名称开关、更新人/时间、SMTP 诊断（最近测试/成功/失败类别、已验证配置指纹）。默认全部关闭 |
-| 邮箱绑定 | `NotificationEmails` | `notify:email:<userId>` | 已验证地址、语言、单调递增的 `Version`、验证时间；待验证地址、验证码哈希、过期时间、尝试次数、发送频控窗口 |
-| 链接订阅 | `NotificationSubscriptions` | `notify:sub:<requestId>` | 订阅人（必须是链接所有者）、开启时间 |
-| 通知事件 | `NotificationEvents` | `notify:event:<fileId>` + 索引 | 一次成功收件的事实：文件 ID（主键，天然去重）、链接 ID、所有者、提交时的邮箱 `Version`、时间、所属批次 |
-| 通知批次 | `NotificationBatches` | `notify:batch:<id>` + 索引 | 一封邮件：链接、所有者、邮箱版本、文件数、状态、尝试次数、下次尝试、租约、错误类别 |
+| 部分 | 内容 | 上限 |
+|---|---|---|
+| `Settings` | 全局开关、显示名称开关、更新人/时间、SMTP 诊断（最近测试/成功/失败类别、已验证配置指纹）。默认全部关闭 | — |
+| `Emails[userId]` | 已验证地址、语言、单调递增的 `Version`、验证时间；待验证地址、验证码哈希与盐、过期时间、尝试次数、发送频控窗口 | 4096 个账号 |
+| `Subs[requestId]` | 订阅人（必须是链接所有者）、开启时间 | 10000 条（与全局收集链接上限一致） |
+| `Events[fileId]` | 一次成功收件的事实：文件 ID（主键，天然去重）、链接 ID、所有者、提交时的邮箱 `Version`、时间、所属批次 | 4096 条 |
+| `Batches[id]` | 一封邮件：链接、所有者、邮箱版本、文件数、状态、尝试次数、首次/最近尝试、下次尝试、租约、错误类别 | 2048 条 |
+| 频控日志 | 实例级验证邮件、测试邮件的近一小时发送时间 | 各数十条 |
 
-- 迁移：SQLite 24→25、Redis 16→17，仅新增结构，旧数据默认无订阅、全局关闭（AC01）。
-- 离线库迁移（`--migrate`）复制设置、已验证绑定与订阅；存在未终结事件/批次时拒绝迁移（与配额账本“有未完成预留则拒绝”一致）。
+- 存储：SQLite 新表 `NotificationState(Id=1, State BLOB)`（schema 24→25）；Redis 新 key `notify:state` 与结构版本 `notify:version`（schema 16→17）。编码后不超过 4 MiB，超限或解码失败按 schema 错误拒绝，不静默丢弃。
+- 后端接口只有“读取”和“在一个事务内应用纯函数变更”两类原语；SQLite 用 `BEGIN IMMEDIATE`，Redis 用 `WATCH/MULTI/EXEC` 乐观重试（变更函数必须无副作用，可被重复调用）。业务规则全部在后端无关的纯函数包中实现并统一测试。
+- 事件已满时不阻断上传提交：本次不记事件并累加“丢弃计数”，在管理员诊断中显示为异常。
+- 迁移只新增结构，旧数据默认无订阅、全局关闭（AC01）。
+- 离线库迁移（`--migrate`）复制状态文档；存在未终结事件/批次时拒绝迁移（与配额账本“有未完成预留则拒绝”一致）。
 - 事件只保存文件 ID，不保存文件名；邮件与日志都不读取文件名。
 
 ### 2.2 原子触发
@@ -44,7 +48,7 @@
 2. 该链接存在订阅，且订阅人仍是该文件（即链接）的所有者；
 3. 订阅人有已验证邮箱，事件记录当时的邮箱 `Version`。
 
-不满足则不写事件（“启用只处理生效后的成功上传”）。预留、分片、失败、取消、重放、复制、替换、转移、转分享都不经过该分支，因此不触发。Redis 侧对设置、订阅、邮箱 key 加 `WATCH`，与元数据写入一起提交。
+不满足则不写事件（“启用只处理生效后的成功上传”）。预留、分片、失败、取消、重放、复制、替换、转移、转分享都不经过该分支，因此不触发。Redis 侧对 `notify:state` 加 `WATCH`，与元数据写入在同一 `MULTI` 中提交；SQLite 侧在同一 `BEGIN IMMEDIATE` 事务中读写 `NotificationState`。
 
 ### 2.3 合批、发送与状态机
 
@@ -129,9 +133,9 @@
 
 ### 阶段 2：存储、SMTP 与邮箱验证后端（默认关闭，无 UI）
 
-- [ ] 2.1 `internal/notification` 模型：设置、绑定、订阅、事件、批次、状态常量与校验
-- [ ] 2.2 SQLite schema 25：新表、索引、升级与新建库路径；provider 读写实现
-- [ ] 2.3 Redis schema 17：key 结构、升级与新建库路径；provider 读写实现
+- [ ] 2.1 `internal/notification/notifystate` 纯函数包：状态文档模型、编码/解码/校验与上限、设置与邮箱验证变更
+- [ ] 2.2 SQLite schema 25：`NotificationState` 表、升级与新建库路径；读取与事务内变更原语
+- [ ] 2.3 Redis schema 17：`notify:state` / `notify:version`、升级与新建库路径；`WATCH` 乐观重试原语
 - [ ] 2.4 `dbabstraction.Database` 与 `database` 包装函数；离线迁移复制与“未终结事件则拒绝”
 - [ ] 2.5 SMTP 配置解析（环境变量、密码文件、校验、指纹）与能力状态
 - [ ] 2.6 SMTP 客户端：`tls` / `starttls` / `none`，超时，错误分类（临时/永久/未知），消息构建（RFC 2047 主题、base64 正文）
@@ -141,7 +145,7 @@
 
 ### 阶段 3：事件、合批与发送
 
-- [ ] 3.1 在 SQLite / Redis `Commit` 原子写入事件（含 WATCH）；重放、复制、替换、转移不写
+- [ ] 3.1 在 SQLite / Redis `Commit` 原子写入事件（同事务 / 同 `MULTI`）；重放、复制、替换、转移不写
 - [ ] 3.2 订阅接口 `/notifications/subscription` 与取消逻辑（关订阅、关全局、解除邮箱、删除链接）
 - [ ] 3.3 通知服务生命周期（启动恢复 `sending → unknown`、优雅停止、panic 恢复、有界并发）
 - [ ] 3.4 封批（120s 静默 / 600s 上限）、发前校验、领取租约
