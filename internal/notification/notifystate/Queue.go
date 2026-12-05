@@ -187,6 +187,16 @@ func (s *State) pruneTerminal(now int64, force bool) {
 		if force && len(s.Batches) < MaxBatches {
 			break
 		}
+		if force {
+			batch := s.Batches[c.id]
+			if batch.FirstAttemptAt > 0 && now-batch.FirstAttemptAt < hour {
+				// A batch that started within the rate limit window is the only
+				// proof of that send. Dropping it would let the configured
+				// hourly limit be exceeded, so capacity is only reclaimed once
+				// the window has passed; new events keep accumulating instead.
+				continue
+			}
+		}
 		delete(s.Batches, c.id)
 		for fileID, event := range s.Events {
 			if event.BatchID == c.id {

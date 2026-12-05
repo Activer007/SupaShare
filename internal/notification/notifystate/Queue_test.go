@@ -371,3 +371,49 @@ func TestCleanupKeepsRecordsNewerThanSnapshot(t *testing.T) {
 	}
 	mustEncode(t, s)
 }
+
+// A terminal batch whose first attempt is inside the hourly rate limit window
+// is the only proof of that send. Forced pruning must keep it even at capacity;
+// otherwise a limit above MaxBatches could be exceeded because the evidence of
+// earlier sends is gone. Capacity is reclaimed once the window has passed.
+func TestPruneKeepsRateLimitEvidence(t *testing.T) {
+	s := subscribedState(t)
+	const now = int64(100000)
+	for i := 0; i < MaxBatches; i++ {
+		id := fmt.Sprintf("batch%04d", i)
+		s.Batches[id] = Batch{RequestID: "req1", UserID: 1, EmailVersion: 1, State: BatchSent,
+			FirstAttemptAt: now - 100, FinishedAt: now - 90, CreatedAt: now - 200, FirstEventAt: now - 200}
+	}
+	s.pruneTerminal(now, true)
+	if len(s.Batches) != MaxBatches {
+		t.Fatalf("rate limit evidence pruned inside the window: %d", len(s.Batches))
+	}
+	// A batch whose window has passed is the only one reclaimed.
+	old := s.Batches["batch0000"]
+	old.FirstAttemptAt, old.FinishedAt, old.CreatedAt = now-hour-100, now-hour-90, now-hour-200
+	s.Batches["batch0000"] = old
+	s.pruneTerminal(now, true)
+	if len(s.Batches) != MaxBatches-1 {
+		t.Fatalf("batch outside the window not reclaimed: %d", len(s.Batches))
+	}
+	if _, ok := s.Batches["batch0000"]; ok {
+		t.Fatal("oldest batch outside the window kept")
+	}
+	// Sealing into a full document whose terminal batches are all inside the
+	// window fails, so events accumulate for a later batch instead of the
+	// send statistics being destroyed.
+	full := subscribedState(t)
+	RecordUpload(&full, "fileX", "req1", 1, now-10)
+	for i := 0; i < MaxBatches; i++ {
+		id := fmt.Sprintf("fill%04d", i)
+		full.Batches[id] = Batch{RequestID: "req1", UserID: 1, EmailVersion: 1, State: BatchSent,
+			FirstAttemptAt: now - 100, FinishedAt: now - 90, CreatedAt: now - 200, FirstEventAt: now - 200}
+	}
+	if full.addBatch("req1", []string{"fileX"}, BatchReady, now) {
+		t.Fatal("batch added although no capacity could be reclaimed")
+	}
+	if full.Events["fileX"].BatchID != "" {
+		t.Fatal("event consumed although its batch was not created")
+	}
+	mustEncode(t, s)
+}
