@@ -17,6 +17,7 @@ import (
 	"github.com/Activer007/SupaShare/internal/helper"
 	"github.com/Activer007/SupaShare/internal/models"
 	"github.com/Activer007/SupaShare/internal/notification"
+	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/notification/smtpmail"
 )
 
@@ -243,6 +244,14 @@ func TestDeletedUserBindingIsRemoved(t *testing.T) {
 	}
 }
 
+func notificationRequest(t *testing.T, id string, owner int, name string) models.FileRequest {
+	t.Helper()
+	request := models.FileRequest{Id: id, UserId: owner, Name: name, MaxFiles: 10, MaxSize: 10, Expiry: 0, CreationDate: 1, ApiKey: "notify-key-" + id}
+	database.SaveFileRequest(request)
+	t.Cleanup(func() { database.DeleteFileRequest(request) })
+	return request
+}
+
 func verifyNotificationEmail(t *testing.T, sender *recordingSender, key, address string) {
 	t.Helper()
 	if w := notifyCall(key, "/notifications/email/request", map[string]string{"email": address, "language": "zh-CN"}); w.Code != http.StatusOK {
@@ -251,5 +260,113 @@ func verifyNotificationEmail(t *testing.T, sender *recordingSender, key, address
 	code := codePattern.FindString(sender.last(t).Body)
 	if w := notifyCall(key, "/notifications/email/verify", map[string]string{"code": code}); w.Code != http.StatusOK {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+func TestNotificationSubscriptionPermissions(t *testing.T) {
+	sender := setupNotificationTest(t)
+	owner, ownerKey := notificationUser(t, 7310, models.UserLevelUser)
+	_, adminKey := notificationUser(t, 7311, models.UserLevelAdmin)
+	request := notificationRequest(t, "notifyperm7310", owner.Id, "deck")
+	subscribe := func(key string, enabled string) *httptest.ResponseRecorder {
+		return notifyCall(key, "/notifications/subscription", map[string]string{"id": request.Id, "enabled": enabled})
+	}
+	if w := subscribe(ownerKey, "true"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no-verified-email") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	verifyNotificationEmail(t, sender, ownerKey, "owner7310@example.com")
+	verifyNotificationEmail(t, sender, adminKey, "admin7311@example.com")
+	if w := subscribe(adminKey, "true"); w.Code != http.StatusForbidden {
+		t.Fatal("administrator subscribed to another owner's request", w.Code)
+	}
+	if w := notifyCall(ownerKey, "/notifications/subscription", map[string]string{"id": "missing-request", "enabled": "true"}); w.Code != http.StatusNotFound {
+		t.Fatal(w.Code)
+	}
+	if w := subscribe(ownerKey, "true"); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w := notifyCall(adminKey, "/notifications/requests/status", map[string]string{"ids": request.Id + ",unknown"})
+	var statuses map[string]notification.RequestStatus
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &statuses) != nil || len(statuses) != 1 || statuses[request.Id].Owner {
+		t.Fatal(w.Body.String())
+	}
+	if statuses[request.Id].Status != notification.StatusPaused || statuses[request.Id].Reason != "disabled" {
+		t.Fatal("subscription should be paused while disabled", statuses)
+	}
+	if w := subscribe(ownerKey, "false"); w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+}
+
+func TestNotificationDeliveryEndToEnd(t *testing.T) {
+	sender := setupNotificationTest(t)
+	clock := int64(2_000_000_000)
+	notification.SetClockForTesting(func() int64 { return clock })
+	t.Cleanup(func() { notification.SetClockForTesting(nil) })
+	owner, ownerKey := notificationUser(t, 7320, models.UserLevelUser)
+	admin, _ := notificationUser(t, 7321, models.UserLevelAdmin)
+	request := notificationRequest(t, "notifye2e7320", owner.Id, "讲者\r\n演示稿")
+	verifyNotificationEmail(t, sender, ownerKey, "owner7320@example.com")
+	if err := notification.UpdateSettings(context.Background(), admin, true, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = notification.UpdateSettings(context.Background(), admin, false, false) })
+	if w := notifyCall(ownerKey, "/notifications/subscription", map[string]string{"id": request.Id, "enabled": "true"}); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	record := func(fileID string, at int64) {
+		if err := database.ApplyNotificationState(context.Background(), func(s *notifystate.State) (bool, error) {
+			return notifystate.RecordUpload(s, fileID, request.Id, owner.Id, at), nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record("secret-filename-a", clock)
+	record("secret-filename-b", clock+40)
+	before := len(sender.messages)
+	clock += 100
+	notification.Tick(context.Background())
+	if len(sender.messages) != before {
+		t.Fatal("sent before the quiet period ended")
+	}
+	clock += 61
+	notification.Tick(context.Background())
+	message := sender.last(t)
+	if len(sender.messages) != before+1 || message.To != "owner7320@example.com" || !strings.Contains(message.Subject, "2 个新文件") ||
+		strings.Contains(message.Subject, "演示稿") || strings.Contains(message.Body, "secret-filename") || !strings.Contains(message.Body, "/filerequests") {
+		t.Fatal(message)
+	}
+	w := notifyCall(ownerKey, "/notifications/requests/status", map[string]string{"ids": request.Id})
+	var statuses map[string]notification.RequestStatus
+	if json.Unmarshal(w.Body.Bytes(), &statuses) != nil || statuses[request.Id].Status != notification.StatusSent || statuses[request.Id].Files != 2 || !statuses[request.Id].Owner {
+		t.Fatal(w.Body.String())
+	}
+	// The request name appears only when the administrator enabled it, sanitised.
+	if err := notification.UpdateSettings(context.Background(), admin, true, true); err != nil {
+		t.Fatal(err)
+	}
+	record("secret-filename-c", clock)
+	clock += 121
+	notification.Tick(context.Background())
+	if message := sender.last(t); !strings.Contains(message.Subject, "「讲者 演示稿」有 1 个新文件") {
+		t.Fatal(message.Subject)
+	}
+	// Temporary failures are retried; a disabled instance cancels pending mail.
+	sender.fail = &smtpmail.SendError{Outcome: smtpmail.Temporary, Category: "connect-timeout"}
+	record("secret-filename-d", clock)
+	clock += 121
+	notification.Tick(context.Background())
+	if w := notifyCall(ownerKey, "/notifications/requests/status", map[string]string{"ids": request.Id}); !strings.Contains(w.Body.String(), `"reason":"retry"`) {
+		t.Fatal(w.Body.String())
+	}
+	sender.fail = nil
+	count := len(sender.messages)
+	if err := notification.UpdateSettings(context.Background(), admin, false, false); err != nil {
+		t.Fatal(err)
+	}
+	clock += 120
+	notification.Tick(context.Background())
+	if len(sender.messages) != count {
+		t.Fatal("cancelled batch was sent")
 	}
 }

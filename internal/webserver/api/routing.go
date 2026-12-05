@@ -309,6 +309,8 @@ var routes = []apiRoute{
 	{Url: "/notifications/email/cancel", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailCancel, RequestParser: &paramNotifyPlain{}},
 	{Url: "/notifications/email/language", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailLanguage, RequestParser: &paramNotifyEmailLanguage{}},
 	{Url: "/notifications/email/delete", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailDelete, RequestParser: &paramNotifyPlain{}},
+	{Url: "/notifications/subscription", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifySubscription, RequestParser: &paramNotifySubscription{}},
+	{Url: "/notifications/requests/status", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyRequestStatus, RequestParser: &paramNotifyRequestStatus{}},
 	{Url: "/notifications/admin/status", UIOnly: true, AdminOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyAdminStatus, RequestParser: &paramNotifyPlain{}},
 	{Url: "/notifications/admin/settings", UIOnly: true, AdminOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyAdminSettings, RequestParser: &paramNotifyAdminSettings{}},
 	{Url: "/notifications/admin/test", UIOnly: true, AdminOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyAdminTest, RequestParser: &paramNotifyPlain{}},
@@ -805,6 +807,44 @@ type paramNotifyEmailLanguage struct {
 
 func (p *paramNotifyEmailLanguage) ProcessParameter(r *http.Request) error {
 	p.Request = r
+	return nil
+}
+
+type paramNotifySubscription struct {
+	Request      *http.Request
+	Id           string `header:"id" required:"true"`
+	Enabled      bool   `header:"enabled" required:"true"`
+	foundHeaders map[string]bool
+}
+
+func (p *paramNotifySubscription) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	if p.Id == "" || len(p.Id) > 128 {
+		return errors.New("invalid file request id")
+	}
+	return nil
+}
+
+type paramNotifyRequestStatus struct {
+	Request      *http.Request
+	Ids          string `header:"ids" required:"true"`
+	IdList       []string
+	foundHeaders map[string]bool
+}
+
+func (p *paramNotifyRequestStatus) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	if len(p.Ids) > 100*130 {
+		return errors.New("too many file request ids")
+	}
+	for _, id := range strings.Split(p.Ids, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			p.IdList = append(p.IdList, id)
+		}
+	}
+	if len(p.IdList) > 100 {
+		return errors.New("too many file request ids")
+	}
 	return nil
 }
 

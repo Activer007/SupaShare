@@ -67,3 +67,27 @@ func testMail(to, language string) smtpmail.Message {
 		Subject: fmt.Sprintf("[%s] Test message", name),
 		Body:    fmt.Sprintf("This is a test message from %s. The mail server accepted it for delivery.\n", name)}
 }
+
+// uploadMail never includes file names, uploaders, tokens or download links.
+// The request name is only passed in when the administrator enabled it.
+func uploadMail(to, language string, count int, requestName string) smtpmail.Message {
+	name := productName()
+	link := managementLink()
+	requestName = smtpmail.SanitizeLine(requestName, 80)
+	if mailLanguage(language) == notifystate.LanguageChinese {
+		subject := fmt.Sprintf("[%s] 收集链接有 %d 个新文件", name, count)
+		intro := fmt.Sprintf("你的收集链接刚收到 %d 个文件。", count)
+		if requestName != "" {
+			subject = fmt.Sprintf("[%s] 收集链接「%s」有 %d 个新文件", name, requestName, count)
+			intro = fmt.Sprintf("你的收集链接「%s」刚收到 %d 个文件。", requestName, count)
+		}
+		return smtpmail.Message{To: to, Subject: subject, Body: intro + fmt.Sprintf("请登录 %s 查看。文件可能因撤回或保留规则而不再可用。\n\n查看收件：%s\n\n管理页面需要使用电脑浏览器，请在电脑上查看。\n\n你收到此邮件，是因为你为该收集链接开启了“收到新文件时发邮件通知我”。可在收集链接设置中关闭。\n", name, link)}
+	}
+	subject := fmt.Sprintf("[%s] %d new file(s) in your file request", name, count)
+	intro := fmt.Sprintf("Your file request just received %d file(s).", count)
+	if requestName != "" {
+		subject = fmt.Sprintf("[%s] %d new file(s) in file request \"%s\"", name, count, requestName)
+		intro = fmt.Sprintf("Your file request \"%s\" just received %d file(s).", requestName, count)
+	}
+	return smtpmail.Message{To: to, Subject: subject, Body: intro + fmt.Sprintf(" Sign in to %s to review them. Files may no longer be available because of withdrawal or retention rules.\n\nView uploads: %s\n\nThe management pages require a desktop browser; please open the link on a computer.\n\nYou receive this message because you enabled email notifications for new files on this file request. You can turn them off in the file request settings.\n", name, link)}
+}

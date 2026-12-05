@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"strings"
 
+	"github.com/Activer007/SupaShare/internal/models"
 	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 )
@@ -63,6 +65,24 @@ func writeNotificationState(ctx context.Context, conn *sql.Conn, state notifysta
 		return uploadquota.ErrSchema
 	}
 	return nil
+}
+
+// recordNotificationEvent adds the upload event inside the commit transaction.
+// Notification problems never fail the upload commit: SQLite rolls back only
+// the failed statement, and the event is skipped.
+func recordNotificationEvent(ctx context.Context, conn *sql.Conn, file models.File, now int64) {
+	state, err := readNotificationState(ctx, conn)
+	if err != nil {
+		log.Print("Upload notification state unavailable; event skipped")
+		return
+	}
+	encoded, changed := notifystate.ApplyUploadEvent(state, file.Id, file.UploadRequestId, file.UserId, now)
+	if !changed {
+		return
+	}
+	if _, err = conn.ExecContext(ctx, "UPDATE NotificationState SET State = ? WHERE Id = 1", encoded); err != nil {
+		log.Print("Upload notification event could not be stored; event skipped")
+	}
 }
 
 // ReadNotificationState returns the persisted notification document.

@@ -3,9 +3,11 @@ package redis
 import (
 	"context"
 	"errors"
+	"log"
 	"math/rand/v2"
 	"time"
 
+	"github.com/Activer007/SupaShare/internal/models"
 	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 	redigo "github.com/gomodule/redigo/redis"
@@ -177,6 +179,26 @@ func (p DatabaseProvider) notificationAttempt(ctx context.Context, mutate func(*
 		return true, nil
 	}
 	return false, checkQuotaExec(reply, 1)
+}
+
+// prepareNotificationEvent WATCHes the notification document and returns its
+// replacement including the upload event, or nil when nothing is recorded.
+// Notification problems never fail the upload commit.
+func (p DatabaseProvider) prepareNotificationEvent(ctx context.Context, conn redigo.Conn, file models.File, now int64) []byte {
+	if _, err := redigo.DoContext(conn, ctx, "WATCH", p.dbPrefix+keyNotificationState, p.dbPrefix+keyNotificationVersion); err != nil {
+		log.Print("Upload notification state unavailable; event skipped")
+		return nil
+	}
+	state, err := p.readNotificationState(ctx, conn)
+	if err != nil {
+		log.Print("Upload notification state unavailable; event skipped")
+		return nil
+	}
+	encoded, changed := notifystate.ApplyUploadEvent(state, file.Id, file.UploadRequestId, file.UserId, now)
+	if !changed {
+		return nil
+	}
+	return encoded
 }
 
 // ImportNotificationState copies an offline document into an empty destination.

@@ -21,6 +21,7 @@ import (
 	"github.com/Activer007/SupaShare/internal/logging"
 	"github.com/Activer007/SupaShare/internal/logging/serverstats"
 	"github.com/Activer007/SupaShare/internal/models"
+	"github.com/Activer007/SupaShare/internal/notification"
 	"github.com/Activer007/SupaShare/internal/storage"
 	"github.com/Activer007/SupaShare/internal/storage/filerequest"
 	"github.com/Activer007/SupaShare/internal/storage/presign"
@@ -1559,6 +1560,7 @@ func apiURequestDelete(w http.ResponseWriter, r requestParser, user models.User,
 		sendError(w, http.StatusServiceUnavailable, errorcodes.InternalServer, "File request deletion pending; retry later")
 		return
 	}
+	notification.CancelRequest(context.WithoutCancel(chunkRequestContext(request.Request)), uploadRequest.Id)
 	logging.LogDeleteFileRequest(uploadRequest, user)
 	_, _ = w.Write([]byte("{\"result\":\"OK\"}"))
 }
