@@ -90,7 +90,11 @@ func (p DatabaseProvider) ApplyUploadQuota(ctx context.Context, change uploadquo
 		return uploadquota.Apply(ledger, files, effective)
 	}
 	if change.Action == uploadquota.TransferOwner || change.Action == uploadquota.ReplaceMetadata {
-		return p.changeUploadQuotaWithPatch(ctx, mutate, &change)
+		return p.changeUploadQuotaWithPatch(ctx, mutate, &change, 0)
+	}
+	if change.Action == uploadquota.Commit {
+		// A newly committed File Request upload may record a notification event.
+		return p.changeUploadQuotaWithPatch(ctx, mutate, nil, change.Now)
 	}
 	return p.changeUploadQuota(ctx, mutate)
 }
@@ -249,10 +253,10 @@ func (p DatabaseProvider) CheckEmptyForMigration(ctx context.Context) error {
 type quotaMutation func(redigo.Conn, uploadquota.Ledger) (uploadquota.Ledger, uploadquota.Reservation, *models.File, error)
 
 func (p DatabaseProvider) changeUploadQuota(ctx context.Context, mutate quotaMutation) (uploadquota.Reservation, error) {
-	return p.changeUploadQuotaWithPatch(ctx, mutate, nil)
+	return p.changeUploadQuotaWithPatch(ctx, mutate, nil, 0)
 }
 
-func (p DatabaseProvider) changeUploadQuotaWithPatch(ctx context.Context, mutate quotaMutation, patch *uploadquota.Change) (uploadquota.Reservation, error) {
+func (p DatabaseProvider) changeUploadQuotaWithPatch(ctx context.Context, mutate quotaMutation, patch *uploadquota.Change, notifyAt int64) (uploadquota.Reservation, error) {
 	if ctx == nil {
 		return uploadquota.Reservation{}, uploadquota.ErrInvalid
 	}
@@ -260,7 +264,7 @@ func (p DatabaseProvider) changeUploadQuotaWithPatch(ctx context.Context, mutate
 		if err := ctx.Err(); err != nil {
 			return uploadquota.Reservation{}, err
 		}
-		record, retry, err := p.quotaAttemptWithPatch(ctx, mutate, patch)
+		record, retry, err := p.quotaAttemptWithPatch(ctx, mutate, patch, notifyAt)
 		if err != nil || !retry {
 			return record, err
 		}
@@ -276,10 +280,11 @@ func (p DatabaseProvider) changeUploadQuotaWithPatch(ctx context.Context, mutate
 }
 
 func (p DatabaseProvider) quotaAttempt(ctx context.Context, mutate quotaMutation) (uploadquota.Reservation, bool, error) {
-	return p.quotaAttemptWithPatch(ctx, mutate, nil)
+	return p.quotaAttemptWithPatch(ctx, mutate, nil, 0)
 }
 
-func (p DatabaseProvider) quotaAttemptWithPatch(ctx context.Context, mutate quotaMutation, patch *uploadquota.Change) (uploadquota.Reservation, bool, error) {
+// notifyAt is the commit time of a new upload; zero never records notification events.
+func (p DatabaseProvider) quotaAttemptWithPatch(ctx context.Context, mutate quotaMutation, patch *uploadquota.Change, notifyAt int64) (uploadquota.Reservation, bool, error) {
 	conn, err := p.pool.GetContext(ctx)
 	if err != nil {
 		return uploadquota.Reservation{}, false, err
@@ -332,6 +337,7 @@ func (p DatabaseProvider) quotaAttemptWithPatch(ctx context.Context, mutate quot
 		return uploadquota.Reservation{}, false, err
 	}
 	var metadataArgs redigo.Args
+	var notificationState []byte
 	hotlinkKey := ""
 	requestFilesKey := ""
 	if file != nil {
@@ -365,6 +371,9 @@ func (p DatabaseProvider) quotaAttemptWithPatch(ctx context.Context, mutate quot
 			}
 			if kind != "none" && kind != "set" {
 				return uploadquota.Reservation{}, false, uploadquota.ErrSchema
+			}
+			if notifyAt > 0 {
+				notificationState = p.prepareNotificationEvent(ctx, conn, *file, notifyAt)
 			}
 		}
 		if file.HotlinkId != "" {
@@ -432,6 +441,11 @@ func (p DatabaseProvider) quotaAttemptWithPatch(ctx context.Context, mutate quot
 			return uploadquota.Reservation{}, false, err
 		}
 	}
+	if notificationState != nil {
+		if _, err = redigo.DoContext(conn, ctx, "SET", p.dbPrefix+keyNotificationState, notificationState); err != nil {
+			return uploadquota.Reservation{}, false, err
+		}
+	}
 	if _, err = redigo.DoContext(conn, ctx, "SET", p.dbPrefix+keyUploadQuota, encoded); err != nil {
 		return uploadquota.Reservation{}, false, err
 	}
@@ -454,6 +468,9 @@ func (p DatabaseProvider) quotaAttemptWithPatch(ctx context.Context, mutate quot
 		expected++
 	}
 	if hotlinkKey != "" {
+		expected++
+	}
+	if notificationState != nil {
 		expected++
 	}
 	if err = checkQuotaExec(reply, expected); err != nil {

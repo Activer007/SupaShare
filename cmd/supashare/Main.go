@@ -19,6 +19,7 @@ import (
 	"github.com/Activer007/SupaShare/internal/configuration/database/migration"
 	"github.com/Activer007/SupaShare/internal/helper/systemd"
 	"github.com/Activer007/SupaShare/internal/logging/serverstats"
+	"github.com/Activer007/SupaShare/internal/notification"
 
 	"github.com/Activer007/SupaShare/internal/configuration"
 	"github.com/Activer007/SupaShare/internal/configuration/cloudconfig"
@@ -87,6 +88,7 @@ func main() {
 	showDeprecationWarnings()
 	serverstats.Init()
 	uploadservice.Start(context.Background())
+	notification.Start()
 	go webserver.Start()
 
 	c := make(chan os.Signal, 1)
@@ -120,6 +122,7 @@ func shutdown() bool {
 		fmt.Println("Upload shutdown incomplete; database remains open until process exit")
 		return false
 	}
+	notification.Stop()
 	serverstats.Shutdown()
 	logging.LogShutdown()
 	database.Close()

@@ -1099,6 +1099,69 @@ func (p *paramNotifyEmailLanguage) New() requestParser {
 	return &paramNotifyEmailLanguage{}
 }
 
+// ParseRequest reads r and saves the passed header values in the paramNotifySubscription struct
+// In the end, ProcessParameter() is called
+func (p *paramNotifySubscription) ParseRequest(r *http.Request) error {
+	var err error
+	var exists bool
+	p.foundHeaders = make(map[string]bool)
+
+	// RequestParser header value "id", required: true
+	exists, err = checkHeaderExists(r, "id", true, true)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["id"] = exists
+	if exists {
+		p.Id = r.Header.Get("id")
+	}
+
+	// RequestParser header value "enabled", required: true
+	exists, err = checkHeaderExists(r, "enabled", true, false)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["enabled"] = exists
+	if exists {
+		p.Enabled, err = parseHeaderBool(r, "enabled")
+		if err != nil {
+			return fmt.Errorf("invalid value in header enabled supplied")
+		}
+	}
+
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifySubscription struct
+func (p *paramNotifySubscription) New() requestParser {
+	return &paramNotifySubscription{}
+}
+
+// ParseRequest reads r and saves the passed header values in the paramNotifyRequestStatus struct
+// In the end, ProcessParameter() is called
+func (p *paramNotifyRequestStatus) ParseRequest(r *http.Request) error {
+	var err error
+	var exists bool
+	p.foundHeaders = make(map[string]bool)
+
+	// RequestParser header value "ids", required: true
+	exists, err = checkHeaderExists(r, "ids", true, true)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["ids"] = exists
+	if exists {
+		p.Ids = r.Header.Get("ids")
+	}
+
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifyRequestStatus struct
+func (p *paramNotifyRequestStatus) New() requestParser {
+	return &paramNotifyRequestStatus{}
+}
+
 // ParseRequest reads r and saves the passed header values in the paramNotifyAdminSettings struct
 // In the end, ProcessParameter() is called
 func (p *paramNotifyAdminSettings) ParseRequest(r *http.Request) error {

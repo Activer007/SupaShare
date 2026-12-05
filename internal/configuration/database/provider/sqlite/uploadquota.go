@@ -112,6 +112,9 @@ func (p DatabaseProvider) ApplyUploadQuota(ctx context.Context, change uploadquo
 			if err := saveMetaData(ctx, conn, *metadata); err != nil {
 				return err
 			}
+			if change.Action == uploadquota.Commit && metadata.UploadRequestId != "" {
+				recordNotificationEvent(ctx, conn, *metadata, change.Now)
+			}
 		}
 		if err := writeUploadQuota(ctx, conn, encoded); err != nil {
 			return err

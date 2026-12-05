@@ -18,6 +18,10 @@ func sendNotificationError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, notification.ErrUnavailable):
 		sendError(w, http.StatusConflict, errorcodes.ResourceCanNotBeEdited, "unavailable")
+	case errors.Is(err, notification.ErrForbidden):
+		sendError(w, http.StatusForbidden, errorcodes.NoPermission, "forbidden")
+	case errors.Is(err, notification.ErrRequestNotFound):
+		sendError(w, http.StatusNotFound, errorcodes.NotFound, "not-found")
 	case errors.Is(err, notification.ErrNoVerifiedEmail):
 		sendError(w, http.StatusConflict, errorcodes.ResourceCanNotBeEdited, "no-verified-email")
 	case errors.Is(err, notification.ErrDelivery):
@@ -98,6 +102,27 @@ func apiNotifyEmailLanguage(w http.ResponseWriter, r requestParser, user models.
 
 func apiNotifyEmailDelete(w http.ResponseWriter, r requestParser, user models.User, _ models.ApiKey) {
 	writeNotificationResult(w, notification.RemoveEmail(plainContext(r), user))
+}
+
+func apiNotifySubscription(w http.ResponseWriter, r requestParser, user models.User, _ models.ApiKey) {
+	request, ok := r.(*paramNotifySubscription)
+	if !ok {
+		panic("invalid parameter passed")
+	}
+	writeNotificationResult(w, notification.SetSubscription(chunkRequestContext(request.Request), user, request.Id, request.Enabled))
+}
+
+func apiNotifyRequestStatus(w http.ResponseWriter, r requestParser, user models.User, _ models.ApiKey) {
+	request, ok := r.(*paramNotifyRequestStatus)
+	if !ok {
+		panic("invalid parameter passed")
+	}
+	statuses, err := notification.GetRequestStatuses(chunkRequestContext(request.Request), user, request.IdList)
+	if err != nil {
+		sendNotificationError(w, err)
+		return
+	}
+	writeNotificationJson(w, statuses)
 }
 
 func apiNotifyAdminStatus(w http.ResponseWriter, r requestParser, user models.User, _ models.ApiKey) {
