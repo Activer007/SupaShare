@@ -134,15 +134,15 @@
 
 ### 阶段 2：存储、SMTP 与邮箱验证后端（默认关闭，无 UI）
 
-- [ ] 2.1 `internal/notification/notifystate` 纯函数包：状态文档模型、编码/解码/校验与上限、设置与邮箱验证变更
-- [ ] 2.2 SQLite schema 25：`NotificationState` 表、升级与新建库路径；读取与事务内变更原语
-- [ ] 2.3 Redis schema 17：`notify:state` / `notify:version`、升级与新建库路径；`WATCH` 乐观重试原语
-- [ ] 2.4 `dbabstraction.Database` 与 `database` 包装函数；离线迁移复制与“未终结事件则拒绝”
-- [ ] 2.5 SMTP 配置解析（环境变量、密码文件、校验、指纹）与能力状态
-- [ ] 2.6 SMTP 客户端：`tls` / `starttls` / `none`，超时，错误分类（临时/永久/未知），消息构建（RFC 2047 主题、base64 正文）
-- [ ] 2.7 邮箱验证服务：地址校验、验证码生成/哈希/过期/尝试、频控、版本递增
-- [ ] 2.8 `UIOnly` 路由属性与 `/notifications/me|email/*|admin/*` 接口（含测试邮件）
-- [ ] 2.9 测试：双后端迁移与读写、伪 SMTP 服务器（成功/4xx/5xx/超时/断线）、验证码边界、权限（普通 API 密钥被拒）、日志脱敏
+- [x] 2.1 `internal/notification/notifystate` 纯函数包：状态文档模型、编码/解码/校验与上限、设置与邮箱验证变更
+- [x] 2.2 SQLite schema 25：`NotificationState` 表、升级与新建库路径；读取与事务内变更原语
+- [x] 2.3 Redis schema 17：`notify:state` / `notify:version`、升级与新建库路径；`WATCH` 乐观重试原语
+- [x] 2.4 `dbabstraction.Database` 与 `database` 包装函数；离线迁移复制与“未终结事件则拒绝”
+- [x] 2.5 SMTP 配置解析（环境变量、密码文件、校验、指纹）与能力状态
+- [x] 2.6 SMTP 客户端：`tls` / `starttls` / `none`，超时，错误分类（临时/永久/未知），消息构建（RFC 2047 主题、base64 正文）
+- [x] 2.7 邮箱验证服务：地址校验、验证码生成/哈希/过期/尝试、频控、版本递增
+- [x] 2.8 `UIOnly` 路由属性与 `/notifications/me|email/*|admin/*` 接口（含测试邮件）
+- [x] 2.9 测试：双后端迁移与读写、伪 SMTP 服务器（成功/4xx/5xx/超时/断线）、验证码边界、权限（普通 API 密钥被拒）、日志脱敏
 
 ### 阶段 3：事件、合批与发送
 
