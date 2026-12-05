@@ -183,20 +183,30 @@ func Tick(ctx context.Context) {
 		return
 	}
 	for i := 0; i < maxSendsPerTick && ctx.Err() == nil; i++ {
-		if !sendNext(ctx, config, eligible) {
+		if !sendNext(ctx, config) {
 			return
 		}
 	}
 }
 
-func sendNext(ctx context.Context, config smtpmail.Config, eligible notifystate.Eligibility) bool {
+func sendNext(ctx context.Context, config smtpmail.Config) bool {
+	// The delivery eligibility is refreshed before every claim: a permission
+	// revoked while a previous SMTP transaction of this tick was still running
+	// must already be reflected here, so no snapshot is reused across sends.
+	readCtx, cancel := context.WithTimeout(ctx, stateTimeout)
+	state, err := database.ReadNotificationState(readCtx)
+	cancel()
+	if err != nil {
+		return false
+	}
+	eligible := eligibility(state)
 	var id string
 	var batch notifystate.Batch
 	var email notifystate.Email
 	var showName bool
 	claimCtx, cancel := context.WithTimeout(ctx, stateTimeout)
 	timestamp := now()
-	err := database.ApplyNotificationState(claimCtx, func(s *notifystate.State) (bool, error) {
+	err = database.ApplyNotificationState(claimCtx, func(s *notifystate.State) (bool, error) {
 		var changed bool
 		id, batch, email, changed = notifystate.Claim(s, timestamp, eligible)
 		showName = s.Settings.ShowRequestName
@@ -236,6 +246,19 @@ func sendNext(ctx context.Context, config smtpmail.Config, eligible notifystate.
 }
 
 func cleanup(ctx context.Context) {
+	// The notification document is read before the existence snapshots. Only
+	// records already present here may be removed as orphans: a subscription
+	// or binding created after this read belongs to a request or user that
+	// cannot be part of the stale existence snapshots either, so it is left
+	// untouched for the next run.
+	readCtx, cancel := context.WithTimeout(ctx, stateTimeout)
+	snapshot, err := database.ReadNotificationState(readCtx)
+	cancel()
+	if err != nil {
+		log.Print("Upload notification cleanup failed")
+		return
+	}
+	candidates := notifystate.CandidatesFrom(snapshot)
 	users := map[int]bool{}
 	for _, user := range database.GetAllUsers() {
 		users[user.Id] = true
@@ -248,7 +271,7 @@ func cleanup(ctx context.Context) {
 	defer cancel()
 	timestamp := now()
 	if err := database.ApplyNotificationState(cleanupCtx, func(s *notifystate.State) (bool, error) {
-		return notifystate.Cleanup(s, timestamp, users, requests), nil
+		return notifystate.Cleanup(s, timestamp, users, requests, candidates), nil
 	}); err != nil {
 		log.Print("Upload notification cleanup failed")
 	}

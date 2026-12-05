@@ -333,14 +333,41 @@ func TestCleanup(t *testing.T) {
 	Seal(&s, 1200, allowed, testLimits, true)
 	id, _, _, _ := Claim(&s, 1200, allowed)
 	Finish(&s, id, 1, OutcomeSent, "", 1201)
-	if Cleanup(&s, 1300, map[int]bool{1: true}, map[string]bool{"req1": true}) {
+	if Cleanup(&s, 1300, map[int]bool{1: true}, map[string]bool{"req1": true}, CandidatesFrom(s)) {
 		t.Fatal("cleanup changed fresh state")
 	}
-	if !Cleanup(&s, 1201+TerminalRetention, map[int]bool{1: true}, map[string]bool{"req1": true}) || len(s.Batches) != 0 || len(s.Events) != 0 {
+	if !Cleanup(&s, 1201+TerminalRetention, map[int]bool{1: true}, map[string]bool{"req1": true}, CandidatesFrom(s)) || len(s.Batches) != 0 || len(s.Events) != 0 {
 		t.Fatal("history not pruned")
 	}
-	if !Cleanup(&s, 1201+TerminalRetention, map[int]bool{}, map[string]bool{}) || len(s.Subscriptions) != 0 || len(s.Emails) != 0 {
+	if !Cleanup(&s, 1201+TerminalRetention, map[int]bool{}, map[string]bool{}, CandidatesFrom(s)) || len(s.Subscriptions) != 0 || len(s.Emails) != 0 {
 		t.Fatal("records of deleted users or requests kept")
+	}
+	mustEncode(t, s)
+}
+
+// A subscription or binding created after the candidate snapshot must survive
+// the cleanup even when the user and request existence snapshots predate its
+// creation: the worker reads the notification document first, so such records
+// are never cleanup candidates.
+func TestCleanupKeepsRecordsNewerThanSnapshot(t *testing.T) {
+	s := subscribedState(t)
+	candidates := CandidatesFrom(s)
+	s.Emails[2] = Email{Address: "new@example.com", Version: 1, VerifiedAt: 1}
+	s.Subscriptions["req2"] = Subscription{UserID: 2, EnabledAt: 1100}
+	if !Cleanup(&s, 1300, map[int]bool{}, map[string]bool{}, candidates) {
+		t.Fatal("orphans of the snapshot not cleaned")
+	}
+	if _, ok := s.Subscriptions["req1"]; ok {
+		t.Fatal("candidate subscription of deleted request kept")
+	}
+	if _, ok := s.Emails[1]; ok {
+		t.Fatal("candidate binding of deleted user kept")
+	}
+	if _, ok := s.Subscriptions["req2"]; !ok {
+		t.Fatal("subscription newer than the snapshot removed")
+	}
+	if _, ok := s.Emails[2]; !ok {
+		t.Fatal("binding newer than the snapshot removed")
 	}
 	mustEncode(t, s)
 }

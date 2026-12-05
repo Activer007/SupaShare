@@ -365,9 +365,35 @@ func Finish(s *State, id string, attempt int, outcome int, category string, now 
 	return true
 }
 
+// CleanupCandidates limits which subscriptions and email bindings may be
+// removed as orphans. It lists the records already present in a snapshot read
+// before the existence checks: a subscription can only exist after its
+// request was created, so a candidate absent from the later existence check
+// was genuinely deleted, while records created after the snapshot are never
+// mistaken for orphans.
+type CleanupCandidates struct {
+	Subscriptions map[string]bool
+	Emails        map[int]bool
+}
+
+// CandidatesFrom snapshot-marks every subscription and email binding in the
+// given state as a cleanup candidate.
+func CandidatesFrom(s State) CleanupCandidates {
+	candidates := CleanupCandidates{Subscriptions: make(map[string]bool, len(s.Subscriptions)), Emails: make(map[int]bool, len(s.Emails))}
+	for requestID := range s.Subscriptions {
+		candidates.Subscriptions[requestID] = true
+	}
+	for userID := range s.Emails {
+		candidates.Emails[userID] = true
+	}
+	return candidates
+}
+
 // Cleanup removes expired history and records of deleted users or requests.
-// users and requests list the IDs that still exist.
-func Cleanup(s *State, now int64, users map[int]bool, requests map[string]bool) bool {
+// users and requests list the IDs that still exist; only candidates are
+// removed when their owner is missing, so records created after the candidate
+// snapshot survive even when the existence checks predate them.
+func Cleanup(s *State, now int64, users map[int]bool, requests map[string]bool, candidates CleanupCandidates) bool {
 	before := len(s.Batches) + len(s.Events) + len(s.Subscriptions) + len(s.Emails)
 	changed := false
 	for id, batch := range s.Batches {
@@ -379,12 +405,12 @@ func Cleanup(s *State, now int64, users map[int]bool, requests map[string]bool) 
 	}
 	s.pruneTerminal(now, false)
 	for requestID := range s.Subscriptions {
-		if !requests[requestID] {
+		if !requests[requestID] && candidates.Subscriptions[requestID] {
 			Unsubscribe(s, requestID)
 		}
 	}
 	for userID, email := range s.Emails {
-		if !users[userID] {
+		if !users[userID] && candidates.Emails[userID] {
 			RemoveEmail(s, userID)
 			delete(s.Emails, userID)
 		} else if email.Pending != nil && now > email.Pending.ExpiresAt+hour {
