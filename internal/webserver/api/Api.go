@@ -62,6 +62,10 @@ func Process(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusUnauthorized, errorcodes.InvalidApiKey, "Unauthorized")
 		return
 	}
+	if routing.UIOnly && !apiKey.IsSystemKey {
+		sendError(w, http.StatusUnauthorized, errorcodes.NoPermission, "Only available in the web interface")
+		return
+	}
 	if routing.AdminOnly && !user.IsAdmin() {
 		sendError(w, http.StatusUnauthorized, errorcodes.AdminOnly, "Unauthorized")
 		return

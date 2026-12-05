@@ -25,6 +25,7 @@ type apiRoute struct {
 	IsFileRequestApi bool                 // True if the endpoint is used for public uploads
 	AdminOnly        bool                 // True if the endpoint requires admin/superadmin permissions
 	NoJsonResponse   bool                 // True if the endpoint does not always return a JSON response
+	UIOnly           bool                 // True if only browser-session keys may call it (not published, no user API keys)
 	LongTransfer     bool                 // Preserve file-transfer I/O budgets (including chunk assembly)
 	ApiPerm          models.ApiPermission // Required permission to access the endpoint
 	RequestParser    requestParser        // Parser for the supplied parameters
@@ -301,6 +302,16 @@ var routes = []apiRoute{
 		execution:     apiE2eMutexUnlock,
 		RequestParser: &paramE2eLease{},
 	},
+	// Email notification settings are managed only through the Web UI.
+	{Url: "/notifications/me", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyMe, RequestParser: &paramNotifyPlain{}},
+	{Url: "/notifications/email/request", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailRequest, RequestParser: &paramNotifyEmailRequest{}},
+	{Url: "/notifications/email/verify", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailVerify, RequestParser: &paramNotifyEmailVerify{}},
+	{Url: "/notifications/email/cancel", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailCancel, RequestParser: &paramNotifyPlain{}},
+	{Url: "/notifications/email/language", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailLanguage, RequestParser: &paramNotifyEmailLanguage{}},
+	{Url: "/notifications/email/delete", UIOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyEmailDelete, RequestParser: &paramNotifyPlain{}},
+	{Url: "/notifications/admin/status", UIOnly: true, AdminOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyAdminStatus, RequestParser: &paramNotifyPlain{}},
+	{Url: "/notifications/admin/settings", UIOnly: true, AdminOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyAdminSettings, RequestParser: &paramNotifyAdminSettings{}},
+	{Url: "/notifications/admin/test", UIOnly: true, AdminOnly: true, ApiPerm: models.ApiPermView, execution: apiNotifyAdminTest, RequestParser: &paramNotifyPlain{}},
 }
 
 func getRouting(requestUrl string) (apiRoute, bool) {
@@ -744,6 +755,67 @@ type paramLogsDelete struct {
 }
 
 func (p *paramLogsDelete) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	return nil
+}
+
+type paramNotifyPlain struct {
+	Request *http.Request
+}
+
+func (p *paramNotifyPlain) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	return nil
+}
+
+type paramNotifyEmailRequest struct {
+	Request      *http.Request
+	Email        string `header:"email" required:"true"`
+	Language     string `header:"language"`
+	foundHeaders map[string]bool
+}
+
+func (p *paramNotifyEmailRequest) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	if len(p.Email) > 320 || len(p.Language) > 16 {
+		return errors.New("invalid email or language")
+	}
+	return nil
+}
+
+type paramNotifyEmailVerify struct {
+	Request      *http.Request
+	Code         string `header:"code" required:"true"`
+	foundHeaders map[string]bool
+}
+
+func (p *paramNotifyEmailVerify) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	if len(p.Code) > 16 {
+		return errors.New("invalid code")
+	}
+	return nil
+}
+
+type paramNotifyEmailLanguage struct {
+	Request      *http.Request
+	Language     string `header:"language"`
+	foundHeaders map[string]bool
+}
+
+func (p *paramNotifyEmailLanguage) ProcessParameter(r *http.Request) error {
+	p.Request = r
+	return nil
+}
+
+type paramNotifyAdminSettings struct {
+	Request         *http.Request
+	Enabled         bool `header:"enabled" required:"true"`
+	ShowRequestName bool `header:"showRequestName" required:"true"`
+	foundHeaders    map[string]bool
+}
+
+func (p *paramNotifyAdminSettings) ProcessParameter(r *http.Request) error {
 	p.Request = r
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Activer007/SupaShare/internal/models"
+	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 	redigo "github.com/gomodule/redigo/redis"
 )
@@ -153,9 +154,18 @@ func (p DatabaseProvider) CheckEmptyForMigration(ctx context.Context) error {
 		p.dbPrefix + keyMetadataRevision:      true,
 		p.dbPrefix + keyBlobCandidatesVersion: true,
 		p.dbPrefix + keyBlobCandidates:        true,
+		p.dbPrefix + keyNotificationState:     true,
+		p.dbPrefix + keyNotificationVersion:   true,
 	}
-	if _, err = redigo.DoContext(conn, ctx, "WATCH", p.dbPrefix+keyDbVersion, p.dbPrefix+keyUploadQuota, p.dbPrefix+keyMetadataRevision, p.dbPrefix+keyBlobCandidatesVersion, p.dbPrefix+keyBlobCandidates, p.dbPrefix+keyDeliveriesVersion, p.dbPrefix+keyDeliveryIndexes); err != nil {
+	if _, err = redigo.DoContext(conn, ctx, "WATCH", p.dbPrefix+keyDbVersion, p.dbPrefix+keyUploadQuota, p.dbPrefix+keyMetadataRevision, p.dbPrefix+keyBlobCandidatesVersion, p.dbPrefix+keyBlobCandidates, p.dbPrefix+keyDeliveriesVersion, p.dbPrefix+keyDeliveryIndexes, p.dbPrefix+keyNotificationState, p.dbPrefix+keyNotificationVersion); err != nil {
 		return err
+	}
+	notifications, err := p.readNotificationState(ctx, conn)
+	if err != nil {
+		return err
+	}
+	if !notifystate.IsEmpty(notifications) {
+		return uploadquota.ErrConflict
 	}
 	if err := p.checkDeliverySchema(ctx, conn); err != nil {
 		return err

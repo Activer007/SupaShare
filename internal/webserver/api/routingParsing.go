@@ -1003,6 +1003,143 @@ func (p *paramLogsDelete) New() requestParser {
 	return &paramLogsDelete{}
 }
 
+// ParseRequest parses the header file. As paramNotifyPlain has no fields with the
+// tag header, this method does nothing, except calling ProcessParameter()
+func (p *paramNotifyPlain) ParseRequest(r *http.Request) error {
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifyPlain struct
+func (p *paramNotifyPlain) New() requestParser {
+	return &paramNotifyPlain{}
+}
+
+// ParseRequest reads r and saves the passed header values in the paramNotifyEmailRequest struct
+// In the end, ProcessParameter() is called
+func (p *paramNotifyEmailRequest) ParseRequest(r *http.Request) error {
+	var err error
+	var exists bool
+	p.foundHeaders = make(map[string]bool)
+
+	// RequestParser header value "email", required: true
+	exists, err = checkHeaderExists(r, "email", true, true)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["email"] = exists
+	if exists {
+		p.Email = r.Header.Get("email")
+	}
+
+	// RequestParser header value "language", required: false
+	exists, err = checkHeaderExists(r, "language", false, true)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["language"] = exists
+	if exists {
+		p.Language = r.Header.Get("language")
+	}
+
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifyEmailRequest struct
+func (p *paramNotifyEmailRequest) New() requestParser {
+	return &paramNotifyEmailRequest{}
+}
+
+// ParseRequest reads r and saves the passed header values in the paramNotifyEmailVerify struct
+// In the end, ProcessParameter() is called
+func (p *paramNotifyEmailVerify) ParseRequest(r *http.Request) error {
+	var err error
+	var exists bool
+	p.foundHeaders = make(map[string]bool)
+
+	// RequestParser header value "code", required: true
+	exists, err = checkHeaderExists(r, "code", true, true)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["code"] = exists
+	if exists {
+		p.Code = r.Header.Get("code")
+	}
+
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifyEmailVerify struct
+func (p *paramNotifyEmailVerify) New() requestParser {
+	return &paramNotifyEmailVerify{}
+}
+
+// ParseRequest reads r and saves the passed header values in the paramNotifyEmailLanguage struct
+// In the end, ProcessParameter() is called
+func (p *paramNotifyEmailLanguage) ParseRequest(r *http.Request) error {
+	var err error
+	var exists bool
+	p.foundHeaders = make(map[string]bool)
+
+	// RequestParser header value "language", required: false
+	exists, err = checkHeaderExists(r, "language", false, true)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["language"] = exists
+	if exists {
+		p.Language = r.Header.Get("language")
+	}
+
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifyEmailLanguage struct
+func (p *paramNotifyEmailLanguage) New() requestParser {
+	return &paramNotifyEmailLanguage{}
+}
+
+// ParseRequest reads r and saves the passed header values in the paramNotifyAdminSettings struct
+// In the end, ProcessParameter() is called
+func (p *paramNotifyAdminSettings) ParseRequest(r *http.Request) error {
+	var err error
+	var exists bool
+	p.foundHeaders = make(map[string]bool)
+
+	// RequestParser header value "enabled", required: true
+	exists, err = checkHeaderExists(r, "enabled", true, false)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["enabled"] = exists
+	if exists {
+		p.Enabled, err = parseHeaderBool(r, "enabled")
+		if err != nil {
+			return fmt.Errorf("invalid value in header enabled supplied")
+		}
+	}
+
+	// RequestParser header value "showRequestName", required: true
+	exists, err = checkHeaderExists(r, "showRequestName", true, false)
+	if err != nil {
+		return err
+	}
+	p.foundHeaders["showRequestName"] = exists
+	if exists {
+		p.ShowRequestName, err = parseHeaderBool(r, "showRequestName")
+		if err != nil {
+			return fmt.Errorf("invalid value in header showRequestName supplied")
+		}
+	}
+
+	return p.ProcessParameter(r)
+}
+
+// New returns a new instance of paramNotifyAdminSettings struct
+func (p *paramNotifyAdminSettings) New() requestParser {
+	return &paramNotifyAdminSettings{}
+}
+
 // ParseRequest reads r and saves the passed header values in the paramLogsGet struct
 // In the end, ProcessParameter() is called
 func (p *paramLogsGet) ParseRequest(r *http.Request) error {

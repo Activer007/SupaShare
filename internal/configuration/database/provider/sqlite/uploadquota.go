@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Activer007/SupaShare/internal/models"
+	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 )
 
@@ -197,6 +198,13 @@ func (p DatabaseProvider) CheckEmptyForMigration(ctx context.Context) error {
 			return err
 		}
 		if len(candidates) != 0 {
+			return uploadquota.ErrConflict
+		}
+		notifications, err := readNotificationState(ctx, conn)
+		if err != nil {
+			return err
+		}
+		if !notifystate.IsEmpty(notifications) {
 			return uploadquota.ErrConflict
 		}
 		// These are fixed schema identifiers, never caller-provided SQL.
