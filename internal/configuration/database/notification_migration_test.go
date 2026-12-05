@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Activer007/SupaShare/internal/models"
 	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 )
@@ -16,6 +17,7 @@ func TestNotificationMigrationCopiesSettingsAndBindings(t *testing.T) {
 	for _, kind := range []int{0, 1} {
 		source, target := deliveryConfig(t, kind), deliveryConfig(t, 1-kind)
 		p := deliveryOpen(t, source)
+		p.SaveUser(models.User{Id: 1, Name: "owner@example.test", UserLevel: models.UserLevelSuperAdmin}, false)
 		err := p.ApplyNotificationState(context.Background(), func(s *notifystate.State) (bool, error) {
 			notifystate.UpdateSettings(s, true, true, 1, 100)
 			s.Emails[1] = notifystate.Email{Address: "owner@example.com", Version: 2, VerifiedAt: 50}
@@ -70,5 +72,30 @@ func TestNotificationMigrationFromLegacySchema(t *testing.T) {
 	conn.Close()
 	if err := MigrateChecked(t.Context(), source, target); err != nil {
 		t.Fatal("legacy schema without notification state rejected", err)
+	}
+}
+
+func TestNotificationMigrationDropsDeletedAccounts(t *testing.T) {
+	source, target := deliveryConfig(t, 0), deliveryConfig(t, 1)
+	p := deliveryOpen(t, source)
+	p.SaveUser(models.User{Id: 1, Name: "kept@example.test", UserLevel: models.UserLevelSuperAdmin}, false)
+	err := p.ApplyNotificationState(context.Background(), func(s *notifystate.State) (bool, error) {
+		s.Emails[1] = notifystate.Email{Address: "kept@example.com", Version: 1, VerifiedAt: 5}
+		s.Emails[2] = notifystate.Email{Address: "deleted@example.com", Version: 1, VerifiedAt: 5}
+		s.Subscriptions["request2"] = notifystate.Subscription{UserID: 2}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Close()
+	if err := MigrateChecked(t.Context(), source, target); err != nil {
+		t.Fatal(err)
+	}
+	q := deliveryOpen(t, target)
+	defer q.Close()
+	state, err := q.ReadNotificationState(context.Background())
+	if _, deleted := state.Emails[2]; err != nil || deleted || len(state.Subscriptions) != 0 || state.Emails[1].Address != "kept@example.com" {
+		t.Fatal("binding of a deleted account migrated", state, err)
 	}
 }

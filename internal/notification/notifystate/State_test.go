@@ -239,3 +239,38 @@ func TestCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeleteUserForgetsBinding(t *testing.T) {
+	s := Empty()
+	s.Emails[1] = Email{Address: "one@example.com", Version: 4, VerifiedAt: 1}
+	s.Emails[2] = Email{Address: "two@example.com", Version: 1, VerifiedAt: 1}
+	s.Subscriptions["req1"] = Subscription{UserID: 1}
+	s.Subscriptions["req2"] = Subscription{UserID: 2}
+	s.Events["file1"] = Event{RequestID: "req1", UserID: 1, EmailVersion: 4, CreatedAt: 1}
+	if !DeleteUser(&s, 1) {
+		t.Fatal("no change reported")
+	}
+	if _, ok := s.Emails[1]; ok || len(s.Subscriptions) != 1 || len(s.Events) != 0 {
+		t.Fatal(s)
+	}
+	if DeleteUser(&s, 1) {
+		t.Fatal("repeat delete reported a change")
+	}
+	s.Subscriptions["req3"] = Subscription{UserID: 9}
+	if !ForgetMissingUsers(&s, map[int]bool{2: true}) || len(s.Subscriptions) != 1 || len(s.Emails) != 1 {
+		t.Fatal(s)
+	}
+}
+
+func TestRecipientFailureKeepsServerHealthButRecordsTest(t *testing.T) {
+	s := Empty()
+	RecordDelivery(&s, "fp", true, "", true, 10)
+	RecordDelivery(&s, "fp", false, "recipient-rejected", true, 20)
+	if s.Settings.LastTestAt != 20 || s.Settings.LastTestOK || s.Settings.LastFailureAt != 0 {
+		t.Fatal(s.Settings)
+	}
+	RecordDelivery(&s, "fp", false, "recipient-timeout", false, 30)
+	if s.Settings.LastFailureAt != 30 || s.Settings.LastFailureCategory != "recipient-timeout" {
+		t.Fatal("connection problem during RCPT must count as a server failure", s.Settings)
+	}
+}

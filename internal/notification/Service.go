@@ -76,6 +76,14 @@ func SetForTesting(config smtpmail.Config, err error, testSender smtpmail.Sender
 	}
 }
 
+// SetClockForTesting replaces the clock; nil restores the system clock.
+func SetClockForTesting(clock func() int64) {
+	if clock == nil {
+		clock = func() int64 { return time.Now().Unix() }
+	}
+	now = clock
+}
+
 // accountsAvailable is false when authentication is disabled: such
 // deployments cannot attribute addresses to distinguishable accounts.
 func accountsAvailable() bool {
@@ -121,10 +129,6 @@ func deliver(ctx context.Context, config smtpmail.Config, message smtpmail.Messa
 	if err != nil {
 		_, category = smtpmail.Classify(err)
 		log.Printf("Notification %s mail failed: %s", purpose, category)
-		// A rejected recipient is a property of that address, not of the server.
-		if strings.HasPrefix(category, "recipient") {
-			return ErrDelivery
-		}
 	}
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Activer007/SupaShare/internal/configuration/database"
 	"github.com/Activer007/SupaShare/internal/helper"
@@ -211,5 +212,44 @@ func TestNotificationCannotEnableWithoutSmtp(t *testing.T) {
 	var view notification.AdminView
 	if json.Unmarshal(w.Body.Bytes(), &view) != nil || view.Capability != notification.CapabilityUnconfigured {
 		t.Fatal(w.Body.String())
+	}
+}
+
+func TestNotificationRecipientRejectedTestIsRecorded(t *testing.T) {
+	sender := setupNotificationTest(t)
+	// Test mails share an instance-wide limit with other tests.
+	clock := time.Now().Unix() + 7*86400
+	notification.SetClockForTesting(func() int64 { return clock })
+	t.Cleanup(func() { notification.SetClockForTesting(nil) })
+	admin, adminKey := notificationUser(t, 7307, models.UserLevelAdmin)
+	verifyNotificationEmail(t, sender, adminKey, "admin7307@example.com")
+	sender.fail = &smtpmail.SendError{Outcome: smtpmail.Permanent, Category: "recipient-rejected"}
+	if w := notifyCall(adminKey, "/notifications/admin/test", nil); w.Code != http.StatusBadGateway {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	view, err := notification.GetAdminView(context.Background(), admin)
+	if err != nil || view.LastTestOK || view.LastTestAt == 0 {
+		t.Fatal("failed test not recorded", view, err)
+	}
+}
+
+func TestDeletedUserBindingIsRemoved(t *testing.T) {
+	sender := setupNotificationTest(t)
+	user, key := notificationUser(t, 7308, models.UserLevelUser)
+	verifyNotificationEmail(t, sender, key, "gone7308@example.com")
+	database.DeleteUser(user.Id)
+	if view, _ := notification.GetUserView(context.Background(), user); view.Verified {
+		t.Fatal("deleted account binding kept")
+	}
+}
+
+func verifyNotificationEmail(t *testing.T, sender *recordingSender, key, address string) {
+	t.Helper()
+	if w := notifyCall(key, "/notifications/email/request", map[string]string{"email": address, "language": "zh-CN"}); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	code := codePattern.FindString(sender.last(t).Body)
+	if w := notifyCall(key, "/notifications/email/verify", map[string]string{"code": code}); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

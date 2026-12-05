@@ -257,6 +257,46 @@ func SetLanguage(s *State, userID int, language string) (bool, error) {
 	return true, nil
 }
 
+// DeleteUser forgets a deleted account: its binding, its subscriptions and
+// its unsent notifications. A later account reusing the ID starts unbound.
+func DeleteUser(s *State, userID int) bool {
+	_, bound := s.Emails[userID]
+	changed := bound
+	for requestID, sub := range s.Subscriptions {
+		if sub.UserID == userID {
+			delete(s.Subscriptions, requestID)
+			changed = true
+		}
+	}
+	for _, event := range s.Events {
+		changed = changed || (event.UserID == userID && event.BatchID == "")
+	}
+	for _, batch := range s.Batches {
+		changed = changed || (batch.UserID == userID && (batch.State == BatchReady || batch.State == BatchRetry))
+	}
+	cancelUserWork(s, userID)
+	delete(s.Emails, userID)
+	return changed
+}
+
+// ForgetMissingUsers keeps only bindings and subscriptions of existing
+// accounts, for example before an offline migration that does not preserve
+// user ID sequences.
+func ForgetMissingUsers(s *State, existing map[int]bool) bool {
+	changed := false
+	for userID := range s.Emails {
+		if !existing[userID] {
+			changed = DeleteUser(s, userID) || changed
+		}
+	}
+	for _, sub := range s.Subscriptions {
+		if !existing[sub.UserID] {
+			changed = DeleteUser(s, sub.UserID) || changed
+		}
+	}
+	return changed
+}
+
 // cancelUserWork drops unbatched events and cancels batches that have not
 // been handed to SMTP. A batch already being sent cannot be recalled.
 func cancelUserWork(s *State, userID int) {

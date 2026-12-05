@@ -241,6 +241,13 @@ func MigrateChecked(ctx context.Context, configOld, configNew models.DbConnectio
 	if err := dbNew.ImportUploadQuota(ctx, ledger); err != nil {
 		return err
 	}
+	// The destination may reuse IDs of deleted accounts: never carry over
+	// bindings or subscriptions that do not belong to a migrated account.
+	existing := make(map[int]bool, len(users))
+	for _, user := range users {
+		existing[user.Id] = true
+	}
+	notifystate.ForgetMissingUsers(&notifications, existing)
 	if !notifystate.IsEmpty(notifications) {
 		if err := dbNew.ImportNotificationState(ctx, notifications); err != nil {
 			return err
@@ -671,6 +678,15 @@ func UpdateUserLastOnline(id int) {
 // DeleteUser deletes a user with the given ID
 func DeleteUser(id int) {
 	db.DeleteUser(id)
+	// A deleted account must never pass its verified address to a later
+	// account that might reuse the ID. Hourly cleanup retries on failure.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.ApplyNotificationState(ctx, func(s *notifystate.State) (bool, error) {
+		return notifystate.DeleteUser(s, id), nil
+	}); err != nil && !errors.Is(err, uploadquota.ErrNotFound) {
+		fmt.Println("Notification binding of the deleted user could not be removed; it will be retried")
+	}
 }
 
 // GetSuperAdmin returns the models.User data for the super admin

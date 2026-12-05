@@ -24,14 +24,25 @@ func ReserveTest(s *State, now int64) error {
 	return nil
 }
 
+// RecipientFailure reports categories caused by the recipient address itself
+// rather than by the server or connection.
+func RecipientFailure(category string) bool {
+	return category == "recipient-rejected" || category == "recipient-invalid"
+}
+
 // RecordDelivery stores the non-secret outcome of an SMTP transaction. A
 // successful delivery marks the current configuration fingerprint verified.
+// A test result is always recorded; a failure caused by the recipient address
+// does not mark the server as failing.
 func RecordDelivery(s *State, fingerprint string, ok bool, category string, test bool, now int64) {
 	if !validCategory(category) {
 		category = "error"
 	}
 	if test {
 		s.Settings.LastTestAt, s.Settings.LastTestOK = now, ok
+	}
+	if !ok && RecipientFailure(category) {
+		return
 	}
 	if ok {
 		s.Settings.LastSuccessAt = now
