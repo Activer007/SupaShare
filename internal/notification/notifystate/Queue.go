@@ -34,9 +34,12 @@ type Limits struct {
 // outside a mutation so the mutation itself stays free of I/O.
 type Eligibility map[string]int
 
-func (e Eligibility) allows(requestID string, owner int) bool {
-	current, ok := e[requestID]
-	return ok && current == owner
+// decide reports whether the request is still owned by owner. decided is
+// false when the request was not checked, for example because the event was
+// recorded after the eligibility snapshot; such work waits for the next run.
+func (e Eligibility) decide(requestID string, owner int) (allowed, decided bool) {
+	current, checked := e[requestID]
+	return checked && current == owner, checked
 }
 
 // Subscribe enables notifications for a request owned by userID.
@@ -135,15 +138,19 @@ func Recover(s *State, now int64, all bool) bool {
 	return changed
 }
 
-func (s *State) eligibleEvent(event Event, eligible Eligibility) bool {
+// eventStatus applies the in-document checks first; they are authoritative.
+// The external eligibility is only decided for requests it has checked.
+func (s *State) eventStatus(event Event, eligible Eligibility) (allowed, decided bool) {
 	sub, ok := s.Subscriptions[event.RequestID]
 	email := s.Emails[event.UserID]
-	return s.Settings.Enabled && ok && sub.UserID == event.UserID && email.Verified() && email.Version == event.EmailVersion &&
-		eligible.allows(event.RequestID, event.UserID)
+	if !s.Settings.Enabled || !ok || sub.UserID != event.UserID || !email.Verified() || email.Version != event.EmailVersion {
+		return false, true
+	}
+	return eligible.decide(event.RequestID, event.UserID)
 }
 
-func (s *State) eligibleBatch(batch Batch, eligible Eligibility) bool {
-	return s.eligibleEvent(Event{RequestID: batch.RequestID, UserID: batch.UserID, EmailVersion: batch.EmailVersion}, eligible)
+func (s *State) batchStatus(batch Batch, eligible Eligibility) (allowed, decided bool) {
+	return s.eventStatus(Event{RequestID: batch.RequestID, UserID: batch.UserID, EmailVersion: batch.EmailVersion}, eligible)
 }
 
 // started counts batches whose first attempt began within the last hour or
@@ -190,8 +197,10 @@ func (s *State) pruneTerminal(now int64, force bool) {
 }
 
 // Seal turns due events into batches. Ineligible events are cancelled; events
-// over the rate limit wait and later merge into one batch; events older than
-// PendingRetention fail explicitly. smtpReady false keeps everything pending.
+// of requests outside the eligibility snapshot wait for the next run; events
+// over the rate limit wait and later merge into one batch. Only events older
+// than PendingRetention fail explicitly; newer events of the same request keep
+// waiting. smtpReady false keeps everything else pending.
 func Seal(s *State, now int64, eligible Eligibility, limits Limits, smtpReady bool) bool {
 	changed := false
 	groups := map[string][]string{}
@@ -199,7 +208,11 @@ func Seal(s *State, now int64, eligible Eligibility, limits Limits, smtpReady bo
 		if event.BatchID != "" {
 			continue
 		}
-		if !s.eligibleEvent(event, eligible) {
+		allowed, decided := s.eventStatus(event, eligible)
+		if !decided {
+			continue
+		}
+		if !allowed {
 			delete(s.Events, fileID)
 			changed = true
 			continue
@@ -217,42 +230,56 @@ func Seal(s *State, now int64, eligible Eligibility, limits Limits, smtpReady bo
 			a, b := s.Events[files[i]], s.Events[files[j]]
 			return a.CreatedAt < b.CreatedAt || (a.CreatedAt == b.CreatedAt && files[i] < files[j])
 		})
-		first, last := s.Events[files[0]], s.Events[files[len(files)-1]]
-		expired := now-first.CreatedAt >= PendingRetention
-		due := now >= last.CreatedAt+QuietPeriod || now >= first.CreatedAt+MaxBatchWait
-		if !expired && (!due || !smtpReady) {
+		split := 0
+		for split < len(files) && now-s.Events[files[split]].CreatedAt >= PendingRetention {
+			split++
+		}
+		if split > 0 && s.addBatch(requestID, files[:split], BatchExpired, now) {
+			changed = true
+		}
+		fresh := files[split:]
+		if len(fresh) == 0 || !smtpReady {
 			continue
 		}
-		state := BatchReady
-		if expired {
-			state = BatchExpired
-		} else if perRequest, perInstance := s.started(requestID, now); perRequest >= limits.PerRequest || perInstance >= limits.PerInstance {
+		first, last := s.Events[fresh[0]], s.Events[fresh[len(fresh)-1]]
+		if now < last.CreatedAt+QuietPeriod && now < first.CreatedAt+MaxBatchWait {
 			continue
 		}
-		if len(s.Batches) >= MaxBatches {
-			s.pruneTerminal(now, true)
-			if len(s.Batches) >= MaxBatches {
-				continue
-			}
-		}
-		id := batchID(files[0])
-		if _, exists := s.Batches[id]; exists {
+		if perRequest, perInstance := s.started(requestID, now); perRequest >= limits.PerRequest || perInstance >= limits.PerInstance {
 			continue
 		}
-		batch := Batch{RequestID: requestID, UserID: first.UserID, EmailVersion: first.EmailVersion, FileCount: len(files),
-			FirstEventAt: first.CreatedAt, LastEventAt: last.CreatedAt, CreatedAt: now, State: state}
-		if expired {
-			batch.FinishedAt, batch.ErrorCategory = now, "expired"
+		if s.addBatch(requestID, fresh, BatchReady, now) {
+			changed = true
 		}
-		s.Batches[id] = batch
-		for _, fileID := range files {
-			event := s.Events[fileID]
-			event.BatchID = id
-			s.Events[fileID] = event
-		}
-		changed = true
 	}
 	return changed
+}
+
+// addBatch groups the sorted events into one batch in the given state.
+func (s *State) addBatch(requestID string, files []string, state string, now int64) bool {
+	if len(s.Batches) >= MaxBatches {
+		s.pruneTerminal(now, true)
+		if len(s.Batches) >= MaxBatches {
+			return false
+		}
+	}
+	id := batchID(files[0])
+	if _, exists := s.Batches[id]; exists {
+		return false
+	}
+	first, last := s.Events[files[0]], s.Events[files[len(files)-1]]
+	batch := Batch{RequestID: requestID, UserID: first.UserID, EmailVersion: first.EmailVersion, FileCount: len(files),
+		FirstEventAt: first.CreatedAt, LastEventAt: last.CreatedAt, CreatedAt: now, State: state}
+	if state == BatchExpired {
+		batch.FinishedAt, batch.ErrorCategory = now, "expired"
+	}
+	s.Batches[id] = batch
+	for _, fileID := range files {
+		event := s.Events[fileID]
+		event.BatchID = id
+		s.Events[fileID] = event
+	}
+	return true
 }
 
 // batchID derives a stable identifier from the batch's first file without
@@ -284,7 +311,11 @@ func Claim(s *State, now int64, eligible Eligibility) (string, Batch, Email, boo
 			changed = true
 			continue
 		}
-		if !s.eligibleBatch(batch, eligible) {
+		allowed, decided := s.batchStatus(batch, eligible)
+		if !decided {
+			continue
+		}
+		if !allowed {
 			batch.State, batch.FinishedAt, batch.ErrorCategory = BatchCancelled, now, "cancelled"
 			s.Batches[id] = batch
 			changed = true

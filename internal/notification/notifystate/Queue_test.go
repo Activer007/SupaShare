@@ -116,7 +116,12 @@ func TestSealCancelsIneligibleAndWaitsForSmtp(t *testing.T) {
 	if Seal(&s, 2000, allowed, testLimits, false) || len(s.Batches) != 0 || len(s.Events) != 1 {
 		t.Fatal("unavailable SMTP must keep events pending")
 	}
-	if !Seal(&s, 2000, Eligibility{}, testLimits, true) || len(s.Events) != 0 || len(s.Batches) != 0 {
+	// A request outside the eligibility snapshot (an event recorded after the
+	// snapshot was taken) is undecided and keeps waiting.
+	if Seal(&s, 2000, Eligibility{}, testLimits, true) || len(s.Events) != 1 {
+		t.Fatal("undecided event was cancelled")
+	}
+	if !Seal(&s, 2000, Eligibility{"req1": 0}, testLimits, true) || len(s.Events) != 0 || len(s.Batches) != 0 {
 		t.Fatal("event for deleted request not cancelled")
 	}
 	// An address change makes earlier events ineligible for the new address.
@@ -139,6 +144,35 @@ func TestPendingRetentionExpires(t *testing.T) {
 	}
 	if _, batch := onlyBatch(t, s); batch.State != BatchExpired || batch.ErrorCategory != "expired" {
 		t.Fatal(batch)
+	}
+}
+
+func TestExpiryOnlyAffectsOldEvents(t *testing.T) {
+	s := subscribedState(t)
+	RecordUpload(&s, "fileOld", "req1", 1, 1000)
+	RecordUpload(&s, "fileNew", "req1", 1, 1000+PendingRetention-60)
+	Seal(&s, 1000+PendingRetention, allowed, testLimits, false)
+	if len(s.Batches) != 1 || s.Events["fileNew"].BatchID != "" {
+		t.Fatal("fresh event expired together with an old one", s.Batches, s.Events)
+	}
+	if _, batch := onlyBatch(t, s); batch.State != BatchExpired || batch.FileCount != 1 {
+		t.Fatal(batch)
+	}
+	Seal(&s, 1000+PendingRetention+200, allowed, testLimits, true)
+	if s.Events["fileNew"].BatchID == "" || s.Batches[s.Events["fileNew"].BatchID].State != BatchReady {
+		t.Fatal("fresh event not batched after SMTP recovered")
+	}
+}
+
+func TestClaimSkipsUndecidedBatch(t *testing.T) {
+	s := subscribedState(t)
+	RecordUpload(&s, "fileA", "req1", 1, 1000)
+	Seal(&s, 1200, allowed, testLimits, true)
+	if id, _, _, changed := Claim(&s, 1200, Eligibility{}); id != "" || changed {
+		t.Fatal("undecided batch claimed or cancelled")
+	}
+	if id, _, _, _ := Claim(&s, 1200, allowed); id == "" {
+		t.Fatal("batch lost")
 	}
 }
 
