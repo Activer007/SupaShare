@@ -96,7 +96,7 @@ func validateAllRoutesExist(spec *OpenAPISpec) []string {
 
 	for _, route := range routes {
 		// Skip internal/undocumented routes (e2e endpoints)
-		if strings.HasPrefix(route.Url, "/e2e/") {
+		if strings.HasPrefix(route.Url, "/e2e/") || route.UIOnly {
 			continue
 		}
 
@@ -157,7 +157,7 @@ func validateRequiredHeaders(spec *OpenAPISpec) []string {
 		}
 
 		// Skip internal/undocumented routes
-		if strings.HasPrefix(route.Url, "/e2e/") {
+		if strings.HasPrefix(route.Url, "/e2e/") || route.UIOnly {
 			continue
 		}
 
@@ -237,7 +237,7 @@ func validateNoExtraPaths(spec *OpenAPISpec) []string {
 	validPaths := make(map[string]bool)
 	for _, route := range routes {
 		// Skip e2e routes as they're not documented
-		if strings.HasPrefix(route.Url, "/e2e/") {
+		if strings.HasPrefix(route.Url, "/e2e/") || route.UIOnly {
 			continue
 		}
 
@@ -264,7 +264,7 @@ func validateNoExtraPaths(spec *OpenAPISpec) []string {
 		isValid := false
 		for _, route := range routes {
 			// Skip e2e routes
-			if strings.HasPrefix(route.Url, "/e2e/") {
+			if strings.HasPrefix(route.Url, "/e2e/") || route.UIOnly {
 				continue
 			}
 
@@ -447,7 +447,7 @@ func validateSecurityScopes(spec *OpenAPISpec) []string {
 	var failures []string
 
 	for _, route := range routes {
-		if strings.HasPrefix(route.Url, "/e2e/") {
+		if strings.HasPrefix(route.Url, "/e2e/") || route.UIOnly {
 			continue
 		}
 
@@ -539,7 +539,7 @@ func validateHeaderTypes(spec *OpenAPISpec) []string {
 		if route.RequestParser == nil {
 			continue
 		}
-		if strings.HasPrefix(route.Url, "/e2e/") {
+		if strings.HasPrefix(route.Url, "/e2e/") || route.UIOnly {
 			continue
 		}
 

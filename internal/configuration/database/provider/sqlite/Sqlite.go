@@ -22,7 +22,7 @@ type DatabaseProvider struct {
 }
 
 // DatabaseSchemeVersion contains the version number to be expected from the current database. If lower, an upgrade will be performed
-const DatabaseSchemeVersion = 24
+const DatabaseSchemeVersion = 25
 
 // New returns an instance
 func New(dbConfig models.DbConnection) (DatabaseProvider, error) {
@@ -142,6 +142,10 @@ func (p DatabaseProvider) Upgrade(currentDbVersion int) {
 	}
 	if currentDbVersion < 24 {
 		helper.Check(p.initFileRequestLifecycle())
+	}
+	// Upload email notifications start disabled with no bindings or subscriptions.
+	if currentDbVersion < 25 {
+		helper.Check(p.initNotificationState())
 	}
 }
 
@@ -318,6 +322,9 @@ func (p DatabaseProvider) createNewDatabase() error {
 		return err
 	}
 	if err := p.initFileRequestLifecycle(); err != nil {
+		return err
+	}
+	if err := p.initNotificationState(); err != nil {
 		return err
 	}
 	p.SetDbVersion(DatabaseSchemeVersion)

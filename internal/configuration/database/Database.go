@@ -15,6 +15,7 @@ import (
 	"github.com/Activer007/SupaShare/internal/configuration/database/dbcache"
 	"github.com/Activer007/SupaShare/internal/helper"
 	"github.com/Activer007/SupaShare/internal/models"
+	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 )
 
@@ -125,6 +126,21 @@ func MigrateChecked(ctx context.Context, configOld, configNew models.DbConnectio
 		}
 		candidates = nil
 	}
+	notificationVersion := 25
+	if dbOld.GetType() == dbabstraction.TypeRedis {
+		notificationVersion = 17
+	}
+	notifications, err := dbOld.ReadNotificationState(ctx)
+	if err != nil {
+		if dbOld.GetDbVersion() >= notificationVersion || !errors.Is(err, uploadquota.ErrNotFound) {
+			return err
+		}
+		notifications = notifystate.Empty()
+	}
+	// Pending notification work is not portable between stores.
+	if notifications.HasOutstanding() {
+		return uploadquota.ErrConflict
+	}
 	deliveryVersion := 19
 	if dbOld.GetType() == dbabstraction.TypeRedis {
 		deliveryVersion = 11
@@ -225,7 +241,43 @@ func MigrateChecked(ctx context.Context, configOld, configNew models.DbConnectio
 	if err := dbNew.ImportUploadQuota(ctx, ledger); err != nil {
 		return err
 	}
+	// The destination may reuse IDs of deleted accounts: never carry over
+	// bindings or subscriptions that do not belong to a migrated account.
+	existing := make(map[int]bool, len(users))
+	for _, user := range users {
+		existing[user.Id] = true
+	}
+	notifystate.ForgetMissingUsers(&notifications, existing)
+	if !notifystate.IsEmpty(notifications) {
+		if err := dbNew.ImportNotificationState(ctx, notifications); err != nil {
+			return err
+		}
+	}
 	return dbNew.ImportBlobCandidates(ctx, candidates)
+}
+
+// ReadNotificationState returns the persisted notification document.
+func ReadNotificationState(ctx context.Context) (notifystate.State, error) {
+	if ctx == nil {
+		return notifystate.State{}, uploadquota.ErrInvalid
+	}
+	if db == nil {
+		return notifystate.State{}, uploadquota.ErrSchema
+	}
+	return db.ReadNotificationState(ctx)
+}
+
+// ApplyNotificationState atomically applies a side-effect free mutation to the
+// notification document. mutate may run more than once and must only report a
+// change when the document has to be written.
+func ApplyNotificationState(ctx context.Context, mutate func(*notifystate.State) (bool, error)) error {
+	if ctx == nil || mutate == nil {
+		return uploadquota.ErrInvalid
+	}
+	if db == nil {
+		return uploadquota.ErrSchema
+	}
+	return db.ApplyNotificationState(ctx, mutate)
 }
 
 // ApplyUploadQuota delegates a server-owned command to the provider's atomic
@@ -626,6 +678,15 @@ func UpdateUserLastOnline(id int) {
 // DeleteUser deletes a user with the given ID
 func DeleteUser(id int) {
 	db.DeleteUser(id)
+	// A deleted account must never pass its verified address to a later
+	// account that might reuse the ID. Hourly cleanup retries on failure.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.ApplyNotificationState(ctx, func(s *notifystate.State) (bool, error) {
+		return notifystate.DeleteUser(s, id), nil
+	}); err != nil && !errors.Is(err, uploadquota.ErrNotFound) {
+		fmt.Println("Notification binding of the deleted user could not be removed; it will be retried")
+	}
 }
 
 // GetSuperAdmin returns the models.User data for the super admin

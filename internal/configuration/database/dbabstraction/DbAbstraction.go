@@ -8,6 +8,7 @@ import (
 	"github.com/Activer007/SupaShare/internal/configuration/database/provider/redis"
 	"github.com/Activer007/SupaShare/internal/configuration/database/provider/sqlite"
 	"github.com/Activer007/SupaShare/internal/models"
+	"github.com/Activer007/SupaShare/internal/notification/notifystate"
 	"github.com/Activer007/SupaShare/internal/uploadquota"
 )
 
@@ -50,6 +51,11 @@ type Database interface {
 	ImportBlobCandidates(context.Context, []blobreclaim.Candidate) error
 	ApplyFileState(context.Context, models.FileStatePatch) (models.File, bool, error)
 	ImportUploadQuota(context.Context, uploadquota.Ledger) error
+	// Notification state is one bounded document. Apply runs a side-effect free
+	// mutation atomically; it may be retried by optimistic backends.
+	ReadNotificationState(context.Context) (notifystate.State, error)
+	ApplyNotificationState(context.Context, func(*notifystate.State) (bool, error)) error
+	ImportNotificationState(context.Context, notifystate.State) error
 	CheckEmptyForMigration(context.Context) error
 	// GetType returns identifier of the underlying interface
 	GetType() int
