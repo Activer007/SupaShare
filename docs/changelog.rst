@@ -11,12 +11,26 @@ Overview of all changes
 Unreleased
 ^^^^^^^^^^
 
+
+v2.20.0 (2026-12-05; source update, not a published release)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Feature release of merged PRs #120--124 (2026-11-30--12-05); this is not a
+GitHub Release, deployment or claim that all findings are resolved.
+
 * Upload email notifications for file collections (off by default): verified
   notification addresses for all accounts, owner-only opt-in per collection,
   batched mails without file names, administrator switches and test mail, SMTP
   configured through ``GOKAPI_SMTP_*`` environment variables. Database schema:
   SQLite 25, Redis 17 (additive).
 * Users can change their own password from the account menu (#120).
+
+Upgrade notes: this source update migrates the database schema (SQLite 24 → 25,
+Redis 16 → 17, additive). Stop old instances and back up configuration and
+database before updating; migration adds notification tables/keys without
+touching existing data. See
+`2.20.0 upgrade notes <https://github.com/Activer007/SupaShare/blob/master/docs/releases/2.20.0.md>`__
+for the full PR index, feature documentation and verification records.
 
 
 v2.19.0 (2026-11-15; source update, not a published release)

@@ -12,11 +12,11 @@ Start sharing quickly, let contributors submit through a collection link without
 and deliver multiple files through one list with individual downloads for a convenient handoff.
 English and Simplified Chinese are built in.
 
-**Source version 2.19.0** (not yet released) · Published Linux **amd64/arm64** server binaries and checksums:
-[Releases, currently v2.16.0](https://github.com/Activer007/SupaShare/releases).
+**Source version 2.20.0** (not yet released) · Published Linux **amd64/arm64** server binaries and checksums:
+[Releases, currently v2.19.0](https://github.com/Activer007/SupaShare/releases).
 Docker deployments build the image from this repository.
 
-This source update summarizes security hardening and deep vulnerability remediation merged on 2026-11-14–15 (PRs #114–#119). Read the [2.19.0 upgrade notes](docs/releases/2.19.0.md#upgrade-notes-english) before upgrading. Key fixes resolve async chunk assembly goroutine panics, SSE upload status stream resource exhaustion, API rate limiting decoupling from legitimate automation, File Request cascade deletion safeguards, and telemetry log sanitization. No new database migration is required.
+This source update summarizes feature development merged on 2026-11-30–12-05 (PRs #120–#124). Read the [2.20.0 upgrade notes](docs/releases/2.20.0.md#upgrade-notes-english) before upgrading. The headline feature is upload email notifications for file collections: users bind and verify a notification address, opt in per collection, and multiple files arriving within a 120-second quiet window are batched into a single mail that never contains file names or download links. SMTP is configured through environment variables and the feature is off by default. Users can also change their own password now. This upgrade includes a database migration (SQLite schema 25, Redis schema 17, additive).
 
 [Quick start](#quick-start) · [Screenshots](#screenshots) · [Documentation](#documentation)
 
