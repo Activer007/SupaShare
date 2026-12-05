@@ -484,6 +484,7 @@ function setModalValues(id, name, maxFiles, maxSize, expiry, notes, allowedDownl
     document.getElementById("mc_keepdownloads").checked = keepLegacyDownloads;
     document.getElementById("mi_downloads").value = keepLegacyDownloads ? 1 : (allowedDownloads ?? 1);
     handleRequestDownloadPolicyChange();
+    if (typeof prepareRequestNotifyCheckbox === 'function') prepareRequestNotifyCheckbox(id);
 }
 
 function handleRequestDownloadPolicyChange() {
@@ -528,6 +529,7 @@ async function saveFileRequest() {
         field.required = true;
         if (!field.disabled && !field.reportValidity()) return;
     }
+    const notifyChoice = typeof readRequestNotifyChoice === 'function' ? readRequestNotifyChoice() : null;
     await runModalSave('addEditModal', buttonSave, async () => {
         const unchangedExpiry = !!id && Number(expiry) === document.getElementById("mc_expiry").originalExpiry;
         if (!unchangedExpiry && (!Number.isFinite(Number(expiry)) || Number(expiry) <= Date.now()/1000 ||
@@ -535,8 +537,9 @@ async function saveFileRequest() {
         if (allowedDownloads !== undefined && (!Number.isInteger(allowedDownloads) || allowedDownloads < 1 || allowedDownloads > 10)) throw new Error(t('request.invalidDownloads'));
         const data = await apiURequestSave(id, name, maxFiles, maxSize, expiry, notes, allowedDownloads);
         insertOrReplaceFileRequest(data);
+        const notifyApplied = typeof applyRequestNotify === 'function' ? await applyRequestNotify(data, notifyChoice) : true;
         saveFileRequestDefaults();
-        showToast(3500,t('settings.saved'));
+        if (notifyApplied) showToast(3500,t('settings.saved'));
     });
 }
 
@@ -577,6 +580,7 @@ function insertOrReplaceFileRequest(jsonResult) {
     if (row) row.dataset.ownerId = String(jsonResult.userid);
     if (typeof ensureCollectionArrivalPanel === 'function') ensureCollectionArrivalPanel(jsonResult.id);
     if (isNew && typeof seedCollectionArrivalBaseline === 'function') seedCollectionArrivalBaseline(jsonResult.id, []);
+    if (typeof refreshRequestNotifyStatuses === 'function') refreshRequestNotifyStatuses([jsonResult.id]);
     updateFileRequestEmptyState();
 }
 
@@ -637,6 +641,11 @@ function createFileRequestRow(jsonResult, user) {
     badge.className = 'badge collection-status';
     badge.setAttribute('role', 'status');
     nameCell.appendChild(badge);
+    const notifyStatus = document.createElement('div');
+    notifyStatus.id = `notify-status-${jsonResult.id}`;
+    notifyStatus.className = 'small notify-status';
+    notifyStatus.hidden = true;
+    nameCell.appendChild(notifyStatus);
     const arrivals = document.createElement('div');
     arrivals.id = `collection-arrivals-${jsonResult.id}`;
     arrivals.className = 'collection-arrivals';

@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	slices "golang.org/x/exp/slices"
+	"slices"
 )
 
 const fileSetup = "../../internal/webserver/Webserver.go"

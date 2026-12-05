@@ -188,6 +188,7 @@ async function performCollectionSummaryRefresh() {
             }
         }
         if (typeof processCollectionArrivalSnapshots === 'function') processCollectionArrivalSnapshots(snapshots, visibleIds);
+        if (typeof refreshRequestNotifyStatuses === 'function') refreshRequestNotifyStatuses();
         recordCollectionUpdatedTime();
         if (status && (collectionSummaryRefreshManual || status.textContent === t('collection.refreshFailed'))) {
             status.textContent = t('collection.refreshed');
