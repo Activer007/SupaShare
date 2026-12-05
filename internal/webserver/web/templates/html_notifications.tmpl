@@ -1,0 +1,98 @@
+{{ define "notifications" }}{{ template "header" . }}
+<section class="notifications-workspace" aria-labelledby="notifyTitle">
+  <div class="page-heading"><div><h1 id="notifyTitle">{{.UI.T "page.notifications"}}</h1><p>{{.UI.T "notify.workspaceHelp"}}</p></div></div>
+
+  <div class="card notify-card mb-4">
+    <div class="card-body text-start settings-form">
+      <h2 class="h5">{{.UI.T "notify.myEmail"}}</h2>
+      <p id="notifyUnavailable" class="text-warning" hidden>{{.UI.T "notify.unavailable"}}</p>
+      <p id="notifyGlobalOff" class="text-warning" hidden>{{.UI.T "notify.globalOff"}}</p>
+      <p>{{.UI.T "notify.current"}} <strong id="notifyCurrent">{{.UI.T "notify.none"}}</strong> <span id="notifyVerifiedBadge" class="badge bg-success" hidden>{{.UI.T "notify.verified"}}</span></p>
+      <div id="notifyLanguageRow" class="row g-2 align-items-end mb-3" hidden>
+        <div class="col-auto">
+          <label class="form-label" for="notifyLanguage">{{.UI.T "notify.language"}}</label>
+          <select id="notifyLanguage" class="form-select">
+            <option value="">{{.UI.T "notify.languageDefault"}}</option>
+            <option value="en">English</option>
+            <option value="zh-CN">简体中文</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <button id="notifyLanguageSave" type="button" class="btn btn-outline-light" onclick="saveNotificationLanguage()">{{.UI.T "notify.saveLanguage"}}</button>
+          <button id="notifyRemove" type="button" class="btn btn-outline-danger" onclick="removeNotificationEmail()" hidden>{{.UI.T "notify.remove"}}</button>
+        </div>
+      </div>
+
+      <form id="notifyEmailForm" class="row g-2 align-items-end mb-2" onsubmit="requestNotificationCode(event)">
+        <div class="col-sm-6">
+          <label class="form-label" for="notifyNewAddress">{{.UI.T "notify.newAddress"}}</label>
+          <input id="notifyNewAddress" type="email" class="form-control" maxlength="254" autocomplete="email" required aria-describedby="notifyChangeHint">
+        </div>
+        <div class="col-auto">
+          <button id="notifySendCode" type="submit" class="btn btn-primary">{{.UI.T "notify.sendCode"}}</button>
+        </div>
+      </form>
+      <p id="notifyChangeHint" class="form-text text-muted" hidden>{{.UI.T "notify.changeHint"}}</p>
+
+      <form id="notifyPendingBox" class="row g-2 align-items-end mb-2" onsubmit="verifyNotificationCode(event)" hidden>
+        <p id="notifyPendingText" class="mb-1"></p>
+        <div class="col-auto">
+          <label class="form-label" for="notifyCode">{{.UI.T "notify.code"}}</label>
+          <input id="notifyCode" type="text" class="form-control" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        </div>
+        <div class="col-auto">
+          <button id="notifyVerify" type="submit" class="btn btn-primary">{{.UI.T "notify.verify"}}</button>
+          <button id="notifyCancelCode" type="button" class="btn btn-outline-light" onclick="cancelNotificationCode()">{{.UI.T "common.cancel"}}</button>
+        </div>
+      </form>
+      <p id="notifyUserStatus" class="mb-0" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+{{ if .ActiveUser.IsAdmin }}
+  <div class="card notify-card mb-4">
+    <div class="card-body text-start settings-form">
+      <h2 class="h5">{{.UI.T "notify.adminTitle"}}</h2>
+      <p class="form-text text-muted">{{.UI.T "notify.smtpHelp"}}</p>
+      <dl class="row mb-3">
+        <dt class="col-sm-4">{{.UI.T "notify.capability"}}</dt><dd class="col-sm-8"><span id="notifyCapability" class="badge bg-secondary"></span> <span id="notifyConfigProblem" class="text-warning" hidden></span></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.server"}}</dt><dd class="col-sm-8" id="notifyServer"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.security"}}</dt><dd class="col-sm-8" id="notifySecurity"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.from"}}</dt><dd class="col-sm-8" id="notifyFrom"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.auth"}}</dt><dd class="col-sm-8" id="notifyAuth"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.lastTest"}}</dt><dd class="col-sm-8" id="notifyLastTest"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.lastSuccess"}}</dt><dd class="col-sm-8" id="notifyLastSuccess"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.lastFailure"}}</dt><dd class="col-sm-8" id="notifyLastFailure"></dd>
+        <dt class="col-sm-4">{{.UI.T "notify.dropped"}}</dt><dd class="col-sm-8" id="notifyDropped"></dd>
+      </dl>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="notifyEnabled">
+        <label class="form-check-label" for="notifyEnabled">{{.UI.T "notify.enabled"}}</label>
+      </div>
+      <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" role="switch" id="notifyShowName" aria-describedby="notifyShowNameHelp">
+        <label class="form-check-label" for="notifyShowName">{{.UI.T "notify.showName"}}</label>
+      </div>
+      <p id="notifyShowNameHelp" class="form-text text-muted">{{.UI.T "notify.showNameHelp"}}</p>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <button id="notifySettingsSave" type="button" class="btn btn-primary" onclick="saveNotificationSettings()">{{.UI.T "notify.saveSettings"}}</button>
+        <button id="notifyTest" type="button" class="btn btn-outline-light" onclick="sendNotificationTest()" disabled aria-describedby="notifyTestHelp">{{.UI.T "notify.test"}}</button>
+      </div>
+      <p id="notifyTestHelp" class="form-text text-muted mb-1">{{.UI.T "notify.testHelp"}}</p>
+      <p id="notifyTestNeedsEmail" class="form-text text-warning mb-1">{{.UI.T "notify.adminNeedsEmail"}}</p>
+      <p id="notifyAdminStatus" class="mb-0" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+{{ end }}
+</section>
+<div id="toastnotification" class="toastnotification" role="status" aria-live="polite" aria-atomic="true" data-default="{{.UI.T "settings.saved"}}"></div>
+<script src="./js/min/admin.min.{{ template "js_admin_version"}}.js"></script>
+<script>
+    var currentUserId = {{.ActiveUser.Id}};
+    var notifyIsAdmin = {{.ActiveUser.IsAdmin}};
+    initNotificationPage();
+</script>
+{{ template "pagename" "Notifications"}}
+{{ template "customjs" .}}
+{{template "footer" .UI}}
+{{ end }}

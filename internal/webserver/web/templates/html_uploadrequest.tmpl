@@ -30,7 +30,7 @@
                         
 {{ range $fileRequest := .FileRequests }}
                             <tr id="row-{{ .Id }}" class="no-bottom-border filerequest-item" data-collection-summary data-owner-id="{{.UserId}}" data-id="{{.Id}}" data-uploadedfiles="{{.UploadedFiles}}" data-reserveduploads="{{.ReservedUploads}}" data-maxfiles="{{.MaxFiles}}" data-totalfilesize="{{.TotalFileSize}}" data-lastupload="{{.LastUpload}}" data-expiry="{{.Expiry}}" data-fileids="{{.GetFilesAsString}}">
-		                    <td>{{if .ApiKey}}<a id="collection-name-{{.Id}}" href="{{ $.ServerUrl }}r/{{ .ApiKey }}" target="_blank">{{ .Name }}</a>{{else}}<span id="collection-name-{{.Id}}">{{.Name}}</span>{{end}}<span id="collection-status-{{.Id}}" class="badge collection-status" role="status"></span>
+		                    <td>{{if .ApiKey}}<a id="collection-name-{{.Id}}" href="{{ $.ServerUrl }}r/{{ .ApiKey }}" target="_blank">{{ .Name }}</a>{{else}}<span id="collection-name-{{.Id}}">{{.Name}}</span>{{end}}<span id="collection-status-{{.Id}}" class="badge collection-status" role="status"></span><div id="notify-status-{{.Id}}" class="small notify-status" hidden></div>
                               <div id="collection-arrivals-{{.Id}}" class="collection-arrivals" hidden>
                                 <span id="collection-arrivals-count-{{.Id}}" role="status" aria-live="polite"></span>
                                 <button id="collection-arrivals-view-{{.Id}}" type="button" class="btn btn-outline-light btn-sm" onclick="viewCollectionArrivals('{{.Id}}')">{{$.UI.T "collection.arrivals.view"}}</button>
@@ -182,6 +182,7 @@
     refreshDeliveries();
     initQuotaSummary();
 	registerCollectionChanges();
+    initRequestNotifications();
 	
 </script>
 
@@ -270,6 +271,16 @@
           </div>
           <p class="form-text text-muted" id="requestDownloadsHelp">{{$.UI.T "request.downloadsHelp"}}</p>
         </div>
+{{ if .NotificationsAvailable }}
+        <div class="settings-field mb-3" id="requestNotifyField">
+          <div class="form-check">
+            <input class="form-check-input" id="mc_notify" type="checkbox" aria-describedby="requestNotifyHelp requestNotifyHint">
+            <label class="form-check-label" for="mc_notify">{{$.UI.T "request.notify"}}</label>
+          </div>
+          <p class="form-text text-muted mb-0" id="requestNotifyHelp">{{$.UI.T "request.notifyHelp"}}</p>
+          <p class="form-text mb-0"><span id="requestNotifyHint"></span> <a id="requestNotifySetup" href="./notifications" hidden>{{$.UI.T "request.notifySetup"}}</a></p>
+        </div>
+{{ end }}
         <div class="mb-2">
           <label class="form-label" for="mNotes">{{$.UI.T "request.notesLabel"}}</label>
           <textarea id="mNotes" rows="2" class="form-control" placeholder="{{$.UI.T "request.notesHint"}}" aria-describedby="requestNotesHelp"></textarea>

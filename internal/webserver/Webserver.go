@@ -128,6 +128,7 @@ func Start() {
 	mux.HandleFunc("/index", showIndex)
 	mux.HandleFunc("/login", showLogin)
 	mux.HandleFunc("/logs", requireLogin(showLogs, true, false))
+	mux.HandleFunc("/notifications", requireLogin(showNotifications, true, false))
 	mux.HandleFunc("/logout", doLogout)
 	mux.HandleFunc("/logoutToken", logoutToken)
 	mux.HandleFunc("/publicUpload", showPublicUpload)
@@ -897,6 +898,21 @@ func showLogs(w http.ResponseWriter, r *http.Request) {
 	helper.CheckIgnoreTimeout(err)
 }
 
+// Handling of /notifications
+func showNotifications(w http.ResponseWriter, r *http.Request) {
+	user, err := authentication.GetUserFromRequest(r)
+	if err != nil {
+		panic(err)
+	}
+	view := (&AdminView{}).convertGlobalConfig(ViewNotifications, user)
+	if !view.NotificationsAvailable {
+		redirect(w, r, "admin")
+		return
+	}
+	err = renderPage(w, r, "notifications", view)
+	helper.CheckIgnoreTimeout(err)
+}
+
 func showE2ESetup(w http.ResponseWriter, r *http.Request) {
 	if configuration.Get().Encryption.Level != encryption.EndToEndEncryption {
 		redirect(w, r, "admin")
@@ -947,45 +963,46 @@ type e2ESetupView struct {
 // AdminView contains parameters for all admin-related pages
 type AdminView struct {
 	pageView
-	Items                 []models.FileApiOutput
-	ApiKeys               []models.ApiKey
-	Users                 []userInfo
-	FileRequests          []models.FileRequest
-	ActiveUser            models.User
-	UserMap               map[int]*models.User
-	ServerUrl             string
-	PublicName            string
-	IsAdminView           bool
-	IsDownloadView        bool
-	IsApiView             bool
-	IsLogoutAvailable     bool
-	IsUserTabAvailable    bool
-	EndToEndEncryption    bool
-	IncludeFilename       bool
-	IsInternalAuth        bool
-	ShowApiMenu           bool
-	ShowDeprecationNotice bool
-	MaxFileSize           int
-	ActiveView            int
-	ChunkSize             int
-	MaxParallelUploads    int
-	MinLengthPassword     int
-	FileRequestNextCursor string
-	FileRequestMaxFiles   int
-	FileRequestMaxSize    int
-	TotalFiles            int
-	CpuLoad               int
-	MemoryUsagePercent    int
-	DiskUsagePercent      int
-	DataServed            int64
-	Uptime                int64
-	TimeNow               int64
-	TrafficSince          int64
-	MemoryUsage           uint64
-	MemoryTotal           uint64
-	DiskUsage             uint64
-	DiskTotal             uint64
-	TotalTraffic          uint64
+	Items                  []models.FileApiOutput
+	ApiKeys                []models.ApiKey
+	Users                  []userInfo
+	FileRequests           []models.FileRequest
+	ActiveUser             models.User
+	UserMap                map[int]*models.User
+	ServerUrl              string
+	PublicName             string
+	IsAdminView            bool
+	IsDownloadView         bool
+	IsApiView              bool
+	IsLogoutAvailable      bool
+	IsUserTabAvailable     bool
+	EndToEndEncryption     bool
+	IncludeFilename        bool
+	IsInternalAuth         bool
+	NotificationsAvailable bool
+	ShowApiMenu            bool
+	ShowDeprecationNotice  bool
+	MaxFileSize            int
+	ActiveView             int
+	ChunkSize              int
+	MaxParallelUploads     int
+	MinLengthPassword      int
+	FileRequestNextCursor  string
+	FileRequestMaxFiles    int
+	FileRequestMaxSize     int
+	TotalFiles             int
+	CpuLoad                int
+	MemoryUsagePercent     int
+	DiskUsagePercent       int
+	DataServed             int64
+	Uptime                 int64
+	TimeNow                int64
+	TrafficSince           int64
+	MemoryUsage            uint64
+	MemoryTotal            uint64
+	DiskUsage              uint64
+	DiskTotal              uint64
+	TotalTraffic           uint64
 
 	CustomContent customStatic
 }
@@ -1012,6 +1029,8 @@ const (
 	ViewUsers
 	// ViewFileRequests is the identifier for the file request menu
 	ViewFileRequests
+	// ViewNotifications is the identifier for the email notification settings
+	ViewNotifications
 )
 
 // Converts the globalConfig variable to an AdminView struct to pass the infos to
@@ -1098,6 +1117,8 @@ func (u *AdminView) convertGlobalConfig(view int, user models.User) *AdminView {
 	u.IsLogoutAvailable = authentication.IsLogoutAvailable()
 	u.ShowApiMenu = showApiMenu
 	u.IsUserTabAvailable = config.Authentication.Method != models.AuthenticationDisabled
+	// Notifications need distinguishable accounts; SMTP state is shown on the page.
+	u.NotificationsAvailable = u.IsUserTabAvailable
 	u.EndToEndEncryption = config.Encryption.Level == encryption.EndToEndEncryption
 	u.MaxParallelUploads = config.MaxParallelUploads
 	u.ChunkSize = config.ChunkSize
