@@ -190,6 +190,7 @@ async function sendNotificationTest() {
 // ---- File request integration ----
 
 let requestNotifyMe = null;
+let requestNotifyPreparation = 0;
 const requestNotifyStatuses = new Map();
 
 async function loadRequestNotifyContext() {
@@ -215,18 +216,32 @@ async function prepareRequestNotifyCheckbox(id) {
     const hint = document.getElementById('requestNotifyHint');
     const setup = document.getElementById('requestNotifySetup');
     const owner = requestRowOwner(id) === currentUserId;
-    const status = id ? requestNotifyStatuses.get(id) : null;
-    const subscribed = !!status && status.status !== 'off';
-    checkbox.checked = subscribed;
-    checkbox.dataset.initial = String(subscribed);
-    checkbox.dataset.requestId = id || '';
+    const preparation = ++requestNotifyPreparation;
+    checkbox.disabled = true;
+    checkbox.checked = false;
+    checkbox.indeterminate = !!id;
     setup.hidden = true;
-    const me = requestNotifyMe || await loadRequestNotifyContext();
     if (!owner) {
-        checkbox.disabled = true;
         hint.textContent = t('request.notifyNotOwner');
         return;
     }
+
+    hint.textContent = t('request.notifyLoading');
+    const [me, statuses] = await Promise.all([
+        requestNotifyMe || loadRequestNotifyContext(),
+        id ? notifyApi('requests/status', {ids: id}).catch(() => null) : null,
+    ]);
+    if (preparation !== requestNotifyPreparation) return;
+    const status = id ? statuses?.[id] : null;
+    if (id && !status) {
+        hint.textContent = t('request.notifyStatusUnavailable');
+        return;
+    }
+    const subscribed = !!status && status.status !== 'off';
+    checkbox.indeterminate = false;
+    checkbox.checked = subscribed;
+    checkbox.dataset.initial = String(subscribed);
+    checkbox.dataset.requestId = id || '';
     if (!me || !me.available) {
         checkbox.disabled = !subscribed;
         hint.textContent = t('request.notifyUnavailable');

@@ -27,7 +27,7 @@ function notifyContext(responses) {
         fetch:async(url,options)=>{
             const name=url.replace('./api/notifications/','');
             calls.push({name,headers:options.headers});
-            const [status,body]=responses[name]?responses[name](options.headers):[200,{}];
+            const [status,body]=responses[name]?await responses[name](options.headers):[200,{}];
             return {ok:status<300,status,text:async()=>JSON.stringify(body)};
         }});
     vm.runInContext(fs.readFileSync(path.join(base,'admin_notifications.js'),'utf8'),context);
@@ -159,4 +159,43 @@ test('email removal requires confirmation: cancel aborts and confirm deletes',as
         assert.equal(calls.includes('email/delete'),confirmed);
         assert.equal(nodes.notifyRemove.disabled,false,'button is re-enabled afterwards');
     }
+});
+
+test('existing subscriptions stay indeterminate while loading and reopen off after disabling',async()=>{
+    let deliver;
+    let subscribed=true;
+    const first=new Promise(resolve=>{deliver=resolve;});
+    let loads=0;
+    const {context,nodes,calls}=notifyContext({
+        me:()=>[200,{available:true,globalEnabled:true,verified:true}],
+        'requests/status':()=>++loads===1?first:[200,{mine:{status:subscribed?'on':'off'}}],
+        subscription:headers=>{subscribed=headers.enabled==='true';return [200,{}];},
+    });
+    const preparation=context.prepareRequestNotifyCheckbox('mine');
+    assert.equal(nodes.mc_notify.indeterminate,true);
+    assert.equal(context.readRequestNotifyChoice(),null);
+    deliver([200,{mine:{status:'on'}}]);
+    await preparation;
+    assert.equal(nodes.mc_notify.checked,true);
+    nodes.mc_notify.checked=false;
+    await context.applyRequestNotify({id:'mine',userid:7},context.readRequestNotifyChoice());
+    assert.equal(calls.find(call=>call.name==='subscription').headers.enabled,'false');
+    await context.prepareRequestNotifyCheckbox('mine');
+    assert.equal(nodes.mc_notify.indeterminate,false);
+    assert.equal(nodes.mc_notify.checked,false);
+    assert.equal(nodes.mc_notify.disabled,false);
+});
+
+test('a late response for a previous link cannot change the current checkbox',async()=>{
+    let deliver;
+    const {context,nodes}=notifyContext({
+        me:()=>[200,{available:true,globalEnabled:true,verified:true}],
+        'requests/status':()=>new Promise(resolve=>{deliver=resolve;}),
+    });
+    const previous=context.prepareRequestNotifyCheckbox('mine');
+    await context.prepareRequestNotifyCheckbox('');
+    deliver([200,{mine:{status:'on'}}]);
+    await previous;
+    assert.equal(nodes.mc_notify.checked,false);
+    assert.equal(nodes.mc_notify.dataset.requestId,'');
 });
