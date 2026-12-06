@@ -12,6 +12,14 @@ Unreleased
 ^^^^^^^^^^
 
 
+v2.20.1 (2026-12-06)
+^^^^^^^^^^^^^^^^^^^^
+
+* Wait for the persisted email subscription status before enabling the collection
+  notification checkbox. Ignore late responses from previously opened links.
+* Includes collection upload email notifications and self-service password
+  changes from the 2.20.0 source update below.
+
 v2.20.0 (2026-12-06; source update, not a published release)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

@@ -12,11 +12,11 @@ Start sharing quickly, let contributors submit through a collection link without
 and deliver multiple files through one list with individual downloads for a convenient handoff.
 English and Simplified Chinese are built in.
 
-**Source version 2.20.0** (not yet released) · Published Linux **amd64/arm64** server binaries and checksums:
-[Releases, currently v2.19.0](https://github.com/Activer007/SupaShare/releases).
+**Source version 2.20.1** · Published Linux **amd64/arm64** server binaries and checksums:
+[v2.20.1](https://github.com/Activer007/SupaShare/releases/tag/v2.20.1).
 Docker deployments build the image from this repository.
 
-This source update summarizes feature development merged on 2026-11-30–12-05 (PRs #120–#124). Read the [2.20.0 upgrade notes](docs/releases/2.20.0.md#upgrade-notes-english) before upgrading. The headline feature is upload email notifications for file collections: users bind and verify a notification address, opt in per collection, and multiple files arriving within a 120-second quiet window are batched into a single mail that never contains file names or download links. SMTP is configured through environment variables and the feature is off by default. Users can also change their own password now. This upgrade includes a database migration (SQLite schema 25, Redis schema 17, additive).
+Version 2.20.1 fixes a race where editing a collection before its email subscription status loaded could prevent disabling an existing subscription (PR #128). Read the [2.20.0 upgrade notes](docs/releases/2.20.0.md#upgrade-notes-english) before upgrading. The headline feature is upload email notifications for file collections: users bind and verify a notification address, opt in per collection, and multiple files arriving within a 120-second quiet window are batched into a single mail that never contains file names or download links. SMTP is configured through environment variables and the feature is off by default. Users can also change their own password now. This upgrade includes a database migration (SQLite schema 25, Redis schema 17, additive).
 
 [Quick start](#quick-start) · [Screenshots](#screenshots) · [Documentation](#documentation)
 
