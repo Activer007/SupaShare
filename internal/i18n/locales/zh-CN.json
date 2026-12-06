@@ -823,6 +823,8 @@
   "request.notifyNoEmail": "请先验证邮箱：",
   "request.notifySetup": "邮件通知",
   "request.notifyNotOwner": "只有链接所有者可以设置邮件提醒。",
+  "request.notifyLoading": "正在加载邮件通知设置…",
+  "request.notifyStatusUnavailable": "无法读取订阅状态，请重新打开此窗口后重试。",
   "request.notifyUnavailable": "此服务器暂不支持邮件通知。",
   "request.notifyPaused": "管理员已暂停邮件通知，你的选择会保留。",
   "request.notifyFailed": "收集链接已保存，但邮件提醒设置未能修改：{reason}"

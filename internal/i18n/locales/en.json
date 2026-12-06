@@ -823,6 +823,8 @@
   "request.notifyNoEmail": "Verify an email address first:",
   "request.notifySetup": "Email notifications",
   "request.notifyNotOwner": "Only the owner of this file request can change its email notification.",
+  "request.notifyLoading": "Loading email notification settings…",
+  "request.notifyStatusUnavailable": "Could not load the subscription. Reopen this dialog to try again.",
   "request.notifyUnavailable": "Email notifications are not available on this server.",
   "request.notifyPaused": "Notifications are currently paused by an administrator; your choice is kept.",
   "request.notifyFailed": "The file request was saved, but the email notification could not be changed: {reason}"
