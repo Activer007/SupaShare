@@ -24,7 +24,7 @@ function deleteFileRequest(requestId) {
         })
         .catch(error => {
             document.getElementById("delete-" + requestId).disabled = false;
-            alert(t("request.deleteFailed") + error);
+            showErrorToast(t("request.deleteFailed") + error);
             console.error('Error:', error);
         });
 }
@@ -53,7 +53,7 @@ function deleteFileFr(id, frId) {
         })
         .catch(error => {
             document.getElementById("button-delete-" + id).disabled = false;
-            alert(t("files.deleteFailed") + error);
+            showErrorToast(t("files.deleteFailed") + error);
             console.error('Error:', error);
         });
 }
@@ -345,7 +345,7 @@ function handleUndoFr(button) {
             window.location.reload();
         })
         .catch(error => {
-            alert(t("files.restoreFailed") + error);
+            showErrorToast(t("files.restoreFailed") + error);
             console.error('Error:', error);
         });
 }

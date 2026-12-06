@@ -86,6 +86,8 @@ function setup(language = 'en') {
         apiUserCreate:async () => ({id:17,name:'canonical-user',permissions:0,password:'Temporary-fixture-password',loginUrl:'https://share.example/prefix/login'}),
         apiUserResetPassword:async () => ({Result:'OK',username:'canonical-user',password:'Replacement-fixture-password',loginUrl:'https://share.example/prefix/login'})});
     for (const file of ['all_public.js','admin_ui_forms.js','admin_ui_users.js']) vm.runInContext(fs.readFileSync(path.join(base,file),'utf8'),context);
+    // all_public.js defines its own showToast, so the capture has to be re-applied after loading the sources.
+    context.showToast = (...args) => notices.push(args);
     context.addRowUser = (...args) => rows.push(args);
     return {context,create,reset,copies,notices,rows,messages};
 }

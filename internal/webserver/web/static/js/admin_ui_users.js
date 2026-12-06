@@ -3,15 +3,19 @@
 // go generate ./...
 
 
-function changeRank(userId, newRank, buttonId) {
+async function changeRank(userId, newRank, buttonId) {
 
     let indicator = document.getElementById(buttonId);
     if (indicator.disabled) {
         return;
     }
     const name = document.getElementById('row-' + userId).cells[0].textContent.trim();
-    if (!window.confirm(t('users.rankConfirm', {name, role: t(newRank === 'ADMIN' ? 'user.level.1' : 'user.level.2')}))) return;
     indicator.disabled = true;
+    const confirmed = await showConfirmModal({body: t('users.rankConfirm', {name, role: t(newRank === 'ADMIN' ? 'user.level.1' : 'user.level.2')})});
+    if (!confirmed) {
+        indicator.disabled = false;
+        return;
+    }
 
     apiUserChangeRank(userId, newRank)
         .then(data => {
@@ -19,7 +23,7 @@ function changeRank(userId, newRank, buttonId) {
         })
         .catch(error => {
             indicator.disabled = false;
-            alert(t("users.rankFailed") + error);
+            showErrorToast(t("users.rankFailed") + error);
             console.error('Error:', error);
         });
 }

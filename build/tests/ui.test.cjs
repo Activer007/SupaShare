@@ -9,10 +9,10 @@ function context(extra = '') {
     const state = { navigated: null, alerted: false };
     const sandbox = vm.createContext({ URL, document: { querySelectorAll: () => [] }, window: {
         gokapiMessages: { greeting: 'Hello {name}', 'language.busy': 'busy' },
-        location: { href: 'https://example.com/share/d?id=abc&x=1#encrypted-key', assign: url => state.navigated = url },
-        alert: () => state.alerted = true
+        location: { href: 'https://example.com/share/d?id=abc&x=1#encrypted-key', assign: url => state.navigated = url }
     }});
     vm.runInContext(source + '\n' + extra, sandbox);
+    sandbox.showErrorToast = () => state.alerted = true;
     return { sandbox, state };
 }
 

@@ -515,7 +515,7 @@ function deleteFile(id) {
             notifyWorker({ type: "fileDeleted", id: id });
         })
         .catch(error => {
-            alert(t("files.deleteFailed") + error);
+            showErrorToast(t("files.deleteFailed") + error);
             console.error('Error:', error);
         });
 }
@@ -1060,7 +1060,7 @@ function handleUndo(button) {
             }
         })
         .catch(error => {
-            alert(t("files.restoreFailed") + error);
+            showErrorToast(t("files.restoreFailed") + error);
             console.error('Error:', error);
         });
 }
