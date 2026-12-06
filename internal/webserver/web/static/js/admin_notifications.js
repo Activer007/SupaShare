@@ -133,8 +133,12 @@ async function saveNotificationLanguage() {
 }
 
 async function removeNotificationEmail() {
-    if (!confirm(t('notify.removeConfirm'))) return;
-    await notifyAction(document.getElementById('notifyRemove'), document.getElementById('notifyUserStatus'),
+    const button = document.getElementById('notifyRemove');
+    button.disabled = true;
+    const confirmed = await showConfirmModal({body: t('notify.removeConfirm'), confirmText: t('common.remove')});
+    button.disabled = false;
+    if (!confirmed) return;
+    await notifyAction(button, document.getElementById('notifyUserStatus'),
         () => notifyApi('email/delete'), t('settings.saved'));
     await refreshNotificationMe();
 }

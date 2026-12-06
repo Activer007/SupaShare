@@ -134,3 +134,29 @@ test('init defers until the document is complete and then loads context and stat
     assert.ok(calls.includes('me'));
     assert.equal(listeners.length,1,'no additional listener once the document is complete');
 });
+
+test('email removal requires confirmation: cancel aborts and confirm deletes',async()=>{
+    for(const confirmed of [false,true]) {
+        const nodes={};
+        for(const id of ['notifyRemove','notifyUserStatus']) nodes[id]=element();
+        const calls=[];
+        let resolveConfirm;
+        const lazy=()=>Object.assign(element(),{querySelectorAll:()=>[]});
+        const document={getElementById:id=>nodes[id]??(nodes[id]=lazy()),querySelectorAll:()=>[]};
+        const context=vm.createContext({document,
+            t:key=>key,
+            getToken:async()=>'session-key',showToast:()=>{},
+            showConfirmModal:()=>new Promise(resolve=>{resolveConfirm=resolve;}),
+            fetch:async(url)=>{
+                calls.push(url.replace('./api/notifications/',''));
+                return {ok:true,status:200,text:async()=>JSON.stringify({available:true,globalEnabled:true,verified:!url.includes('delete'),email:'u***@example.com'})};
+            }});
+        vm.runInContext(fs.readFileSync(path.join(base,'admin_notifications.js'),'utf8'),context);
+        const pending=context.removeNotificationEmail();
+        assert.equal(nodes.notifyRemove.disabled,true,'button stays locked while the dialog is open');
+        resolveConfirm(confirmed);
+        await pending;
+        assert.equal(calls.includes('email/delete'),confirmed);
+        assert.equal(nodes.notifyRemove.disabled,false,'button is re-enabled afterwards');
+    }
+});

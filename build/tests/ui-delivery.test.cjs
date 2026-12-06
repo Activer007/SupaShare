@@ -243,3 +243,27 @@ test('quota error is actionable and does not create an uncertain retry', async()
     assert.match(nodes.deliveryStatus.textContent,/delivery.errorQuota/);
     assert.equal(nodes.deliveryCreateSubmit.disabled,false);
 });
+
+test('revoke requires confirmation: cancel keeps the list and confirm revokes', async()=>{
+    const {context}=deliveryContext();
+    const calls=[];
+    context.deliveryRequest=async(action,payload)=>{calls.push({action,payload});return [];};
+    let resolveConfirm;
+    context.showConfirmModal=()=>new Promise(resolve=>{resolveConfirm=resolve;});
+    const button={disabled:false};
+
+    // cancelling the dialog never reaches the API and re-enables the button
+    const cancelled=context.revokeDelivery('token-x',button);
+    assert.equal(button.disabled,true); // locked while the dialog is open
+    resolveConfirm(false);
+    await cancelled;
+    assert.equal(calls.some(call=>call.action==='revoke'),false);
+    assert.equal(button.disabled,false);
+
+    // confirming reaches the revoke API
+    const confirmed=context.revokeDelivery('token-x',button);
+    resolveConfirm(true);
+    await confirmed;
+    assert.equal(calls.filter(call=>call.action==='revoke').length,1);
+    assert.equal(calls.find(call=>call.action==='revoke').payload.token,'token-x');
+});

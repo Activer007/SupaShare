@@ -77,7 +77,7 @@ test('failed collection and received-file deletions allow retry',async()=>{
     const buttons={deleteRequest:{disabled:false},deleteFile:{disabled:false}};
     const context=vm.createContext({document:{getElementById:id=>id==='delete-r'?buttons.deleteRequest:id==='button-delete-f'?buttons.deleteFile:{}},
         apiURequestDelete:()=>Promise.reject(new Error('offline')),
-        apiFilesDelete:()=>Promise.reject(new Error('offline')),t:key=>key,alert(){},console:{error(){}}});
+        apiFilesDelete:()=>Promise.reject(new Error('offline')),t:key=>key,showErrorToast(){},console:{error(){}}});
     vm.runInContext(source,context);
     context.deleteFileRequest('r');
     context.deleteFileFr('f','r');

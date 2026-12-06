@@ -56,7 +56,7 @@ function newApiKey() {
             document.getElementById("button-newapi").disabled = false;
         })
         .catch(error => {
-            alert(t("api.createFailed") + error);
+            showErrorToast(t("api.createFailed") + error);
             console.error('Error:', error);
         }).finally(() => { document.getElementById('button-newapi').disabled = false; });
 }

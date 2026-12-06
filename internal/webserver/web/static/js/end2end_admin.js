@@ -45,8 +45,8 @@ function getE2EInfo() {
     });
 }
 
-function invalidCipherRedirectConfim() {
-    if (confirm(t("e2e.invalidKey"))) {
+async function invalidCipherRedirectConfim() {
+    if (await showConfirmModal({body: t("e2e.invalidKey"), confirmText: t('common.continue'), danger: false})) {
         window.location = './e2eSetup';
     }
 }

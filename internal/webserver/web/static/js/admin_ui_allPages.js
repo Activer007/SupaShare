@@ -93,33 +93,12 @@ async function copyShareLinks(entries, trigger) {
     }
 }
 
-var toastId;
-
 function labelIconButtons(root = document) {
     for (const button of root.querySelectorAll('button[title]')) {
         if (!button.textContent.trim() && !button.hasAttribute('aria-label')) button.setAttribute('aria-label', button.title);
     }
 }
 if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', () => labelIconButtons());
-
-function showToast(timeout, text) {
-    let notification = document.getElementById("toastnotification");
-    if (!notification) return;
-    if (typeof text !== 'undefined')
-        notification.innerText = text;
-    else
-        notification.innerText = notification.dataset.default;
-    notification.classList.add("show");
-
-    clearTimeout(toastId);
-    toastId = setTimeout(() => {
-        hideToast();
-    }, timeout);
-}
-
-function hideToast() {
-    document.getElementById("toastnotification").classList.remove("show");
-}
 
 
 var calendarInstance = null;
@@ -204,7 +183,7 @@ function downloadFileWithPresign(id) {
             a.remove();
         })
         .catch(error => {
-            alert(t("download.failed") + error);
+            showErrorToast(t("download.failed") + error);
             console.error('Error:', error);
         });
 }
@@ -224,7 +203,7 @@ function downloadFilesZipWithPresign(ids, filename) {
             a.remove();
         })
         .catch(error => {
-            alert(t("download.failed") + error);
+            showErrorToast(t("download.failed") + error);
             console.error('Error:', error);
         });
 }
@@ -257,6 +236,6 @@ async function doLogout() {
     } catch (error) {
         logoutBusy = false;
         console.error(error);
-        alert(t("common.error") + ": " + t("nav.logout"));
+        showErrorToast(t("common.error") + ": " + t("nav.logout"));
     }
 }

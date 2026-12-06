@@ -8,7 +8,7 @@ function fixture(fetch) {
  const context = vm.createContext({
   ClipboardJS: function(){this.on=()=>{};}, document:{}, URLSearchParams,
   window:{location:{href:'./admin'}}, sseWorkerPort:{postMessage:m=>events.push(m)},
-  fetch, console:{error(){}}, alert:m=>errors.push(m), t:k=>k
+  fetch, console:{error(){}}, showErrorToast:m=>errors.push(m), t:k=>k
  });
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../../internal/webserver/web/static/js/admin_ui_allPages.js'),'utf8'),context);
  return {context,events,errors};

@@ -231,8 +231,12 @@ async function refreshDeliveries(more = false) {
 }
 
 async function revokeDelivery(token, button) {
-    if (button.disabled || !confirm(t('delivery.revokeConfirm'))) return;
+    if (button.disabled) return;
     button.disabled = true;
+    if (!await showConfirmModal({body: t('delivery.revokeConfirm')})) {
+        button.disabled = false;
+        return;
+    }
     const status = document.getElementById('deliveryListStatus');
     try {
         await deliveryRequest('revoke', {token});

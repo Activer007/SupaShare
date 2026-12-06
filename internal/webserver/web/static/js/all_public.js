@@ -50,6 +50,104 @@ function t(key, parameters = {}) {
         Object.prototype.hasOwnProperty.call(parameters, name) ? String(parameters[name]) : match);
 }
 
+// ---- Toast notifications ----
+// The toast element is part of some page templates. Pages without one get it
+// created lazily, so feedback is never dropped silently.
+
+var toastId;
+
+function ensureToastElement() {
+    let notification = document.getElementById("toastnotification");
+    if (!notification) {
+        notification = document.createElement('div');
+        notification.id = 'toastnotification';
+        notification.className = 'toastnotification';
+        notification.setAttribute('role', 'status');
+        notification.setAttribute('aria-live', 'polite');
+        notification.setAttribute('aria-atomic', 'true');
+        document.body.appendChild(notification);
+    }
+    return notification;
+}
+
+function showToast(timeout, text) {
+    const notification = ensureToastElement();
+    if (typeof text !== 'undefined')
+        notification.innerText = text;
+    else
+        notification.innerText = notification.dataset.default || '';
+    notification.classList.remove('toasterror');
+    notification.classList.add("show");
+
+    clearTimeout(toastId);
+    toastId = setTimeout(() => {
+        hideToast();
+    }, timeout);
+}
+
+function showErrorToast(text, timeout = 8000) {
+    const notification = ensureToastElement();
+    notification.innerText = text;
+    notification.classList.add('toasterror');
+    notification.classList.add("show");
+
+    clearTimeout(toastId);
+    toastId = setTimeout(() => {
+        hideToast();
+    }, timeout);
+}
+
+function hideToast() {
+    const notification = document.getElementById("toastnotification");
+    if (notification) notification.classList.remove("show");
+}
+
+// ---- Confirmation modal ----
+// Replaces native confirm() with a Bootstrap dialog that is created on demand,
+// so no template changes are required on the calling page.
+
+function showConfirmModal(options = {}) {
+    return new Promise(resolve => {
+        const modal = document.createElement('div');
+        modal.className = 'modal';
+        modal.tabIndex = -1;
+        modal.setAttribute('role', 'dialog');
+        modal.innerHTML = '<div class="modal-dialog gokapi-dialog"><div class="modal-content gokapi-dialog">' +
+            '<div class="modal-header"><h2 class="modal-title fs-5"></h2></div>' +
+            '<div class="modal-body"><p class="confirm-modal-text mb-0"></p></div>' +
+            '<div class="modal-footer">' +
+            '<button type="button" class="btn btn-outline-light confirm-modal-cancel" data-bs-dismiss="modal"></button>' +
+            '<button type="button" class="btn confirm-modal-accept"></button>' +
+            '</div></div></div>';
+        modal.querySelector('.modal-title').textContent = options.title || t('common.confirm');
+        modal.querySelector('.confirm-modal-text').textContent = options.body || '';
+        const cancelButton = modal.querySelector('.confirm-modal-cancel');
+        cancelButton.textContent = options.cancelText || t('common.cancel');
+        const acceptButton = modal.querySelector('.confirm-modal-accept');
+        acceptButton.textContent = options.confirmText || t('common.confirm');
+        acceptButton.classList.add(options.danger === false ? 'btn-primary' : 'btn-danger');
+        document.body.appendChild(modal);
+
+        let settled = false;
+        const settle = value => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+        };
+        const instance = new bootstrap.Modal(modal);
+        acceptButton.addEventListener('click', () => {
+            settle(true);
+            instance.hide();
+        });
+        modal.addEventListener('hidden.bs.modal', () => {
+            settle(false);
+            instance.dispose();
+            modal.remove();
+        });
+        instance.show();
+    });
+}
+
 function apiErrorMessage(error) {
     const key = 'api.error.' + error.ErrorCode;
     const translated = t(key);
@@ -76,15 +174,15 @@ function languageSwitchBusy() {
 function switchLanguage(language) {
     if (language !== 'en' && language !== 'zh-CN') return;
     if (window.gokapiFormBusy) {
-        window.alert(t('settings.wait'));
+        showErrorToast(t('settings.wait'), 4000);
         return;
     }
     if (window.gokapiBackupPending) {
-        window.alert(t('e2e.backupBeforeLanguage'));
+        showErrorToast(t('e2e.backupBeforeLanguage'), 5000);
         return;
     }
     if (languageSwitchBusy()) {
-        window.alert(t('language.busy'));
+        showErrorToast(t('language.busy'), 4000);
         return;
     }
     const target = new URL(window.location.href);

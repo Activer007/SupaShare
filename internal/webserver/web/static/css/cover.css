@@ -186,6 +186,10 @@ a:hover {
     background-color: #8b0000;
 }
 
+.toasterror {
+    background-color: #8b0000;
+}
+
 .toastnotification.show {
     opacity: 1;
     pointer-events: auto;
