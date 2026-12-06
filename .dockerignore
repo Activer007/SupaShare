@@ -1,0 +1,20 @@
+# Version control and CI metadata (large, never needed in the image)
+.git
+.github
+
+# Local secrets and runtime state. The documented deployment flow copies
+# .env.dist to .env (which may contain the SMTP password) and bind-mounts
+# data/config directories into the repository root; without these excludes,
+# COPY . would bake credentials and user data into intermediate build layers
+# retrievable via docker history.
+.env
+.env.*
+!.env.dist
+gokapi-data
+gokapi-config
+data
+config
+
+# Local trial/test artefacts and editor state
+.playwright-mcp
+*.log

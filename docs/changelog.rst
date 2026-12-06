@@ -12,10 +12,10 @@ Unreleased
 ^^^^^^^^^^
 
 
-v2.20.0 (2026-12-05; source update, not a published release)
+v2.20.0 (2026-12-06; source update, not a published release)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Feature release of merged PRs #120--124 (2026-11-30--12-05); this is not a
+Feature release of merged PRs #120--126 (2026-11-30--12-06); this is not a
 GitHub Release, deployment or claim that all findings are resolved.
 
 * Upload email notifications for file collections (off by default): verified
@@ -24,6 +24,10 @@ GitHub Release, deployment or claim that all findings are resolved.
   configured through ``GOKAPI_SMTP_*`` environment variables. Database schema:
   SQLite 25, Redis 17 (additive).
 * Users can change their own password from the account menu (#120).
+* Unified browser dialog replacement (#126): all native ``alert()`` error
+  fallbacks now render as non-blocking error toasts, and all native
+  ``confirm()`` destructive-action prompts render as Bootstrap confirmation
+  modals, with lazy toast-container creation on pages lacking the element.
 
 Upgrade notes: this source update migrates the database schema (SQLite 24 → 25,
 Redis 16 → 17, additive). Stop old instances and back up configuration and
